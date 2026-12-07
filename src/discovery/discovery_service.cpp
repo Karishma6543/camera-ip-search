@@ -832,8 +832,10 @@ void DiscoveryService::configureDns(const DeviceRecord &device, bool fromDhcp,
             verify->deleteLater();
             QString actual;
             QString parseError;
-            const bool parsed = transportOk && OnvifDnsParser::parseIpv4DnsAddress(payload, &actual, &parseError);
-            const bool verified = parsed && (fromDhcp ||
+            bool actualFromDhcp = false;
+            const bool parsed = transportOk && OnvifDnsParser::parseIpv4DnsAddress(
+                payload, &actual, &parseError, &actualFromDhcp);
+            const bool verified = parsed && actualFromDhcp == fromDhcp && (fromDhcp ||
                 (!ipv4Servers.isEmpty() && actual.compare(ipv4Servers.first(), Qt::CaseInsensitive) == 0));
             if (!verified) {
                 emit maintenanceOperationFinished(device, QStringLiteral("DNS configuration"), false,
