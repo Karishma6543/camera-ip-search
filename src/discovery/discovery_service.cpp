@@ -19,6 +19,7 @@
 #include <QXmlStreamReader>
 #include <QXmlStreamWriter>
 #include <QDateTime>
+#include <QRegularExpression>
 #include <QUrl>
 #include <QUuid>
 #include <algorithm>
