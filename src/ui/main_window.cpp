@@ -1857,6 +1857,10 @@ QWidget *MainWindow::makeMaintenanceTab(QWidget *parent)
                 };
                 const auto results = IpAssignmentPreflight::evaluate(
                     {target}, {}, {}, [interfaceName](const QString &candidate) {
+                        if (interfaceName.isEmpty()) {
+                            return IpAddressProbeResult{IpAddressProbeState::Unknown,
+                                QObject::tr("No unambiguous attached interface contains the proposed address.")};
+                        }
                         return IpConflictProbe::probe(candidate, interfaceName);
                     });
                 const IpAssignmentPreflightResult preflight = results.isEmpty()
@@ -2198,6 +2202,10 @@ void MainWindow::startNextBulkIpv4Configuration()
         };
         const auto results = IpAssignmentPreflight::evaluate(
             {planned}, {}, {}, [interfaceName](const QString &candidate) {
+                if (interfaceName.isEmpty()) {
+                    return IpAddressProbeResult{IpAddressProbeState::Unknown,
+                        QObject::tr("No unambiguous attached interface contains the proposed address.")};
+                }
                 return IpConflictProbe::probe(candidate, interfaceName);
             });
         const IpAssignmentPreflightResult preflight = results.isEmpty()
