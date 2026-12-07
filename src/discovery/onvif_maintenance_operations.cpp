@@ -16,8 +16,16 @@ bool validToken(const QString &token)
 bool validIpv4(const QString &value)
 {
     QHostAddress address;
-    return address.setAddress(value.trimmed()) &&
-           address.protocol() == QAbstractSocket::IPv4Protocol;
+    if (!address.setAddress(value.trimmed()) ||
+        address.protocol() != QAbstractSocket::IPv4Protocol ||
+        address.isNull() || address.isLoopback() || address.isMulticast())
+        return false;
+    const quint32 ipv4 = address.toIPv4Address();
+    const quint8 firstOctet = static_cast<quint8>((ipv4 >> 24) & 0xffU);
+    const quint8 secondOctet = static_cast<quint8>((ipv4 >> 16) & 0xffU);
+    return ipv4 != 0U && ipv4 != 0xffffffffU &&
+           firstOctet != 0U && firstOctet < 240U &&
+           !(firstOctet == 169U && secondOctet == 254U);
 }
 
 QByteArray envelope(const std::function<void(QXmlStreamWriter &)> &writeBody)
