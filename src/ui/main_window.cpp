@@ -1865,7 +1865,7 @@ QWidget *MainWindow::makeMaintenanceTab(QWidget *parent)
                     preflight.message
                 };
                 if (!guard) return;
-                QMetaObject::invokeMethod(guard, [guard, guardedButton, device,
+                QMetaObject::invokeMethod(guard.data(), [guard, guardedButton, device,
                     proposedAddress, proposedMask, proposedGateway, probe, clear] {
                     if (!guard) return;
                     if (!clear) {
