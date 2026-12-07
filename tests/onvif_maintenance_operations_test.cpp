@@ -69,6 +69,11 @@ void OnvifMaintenanceOperationsTest::rejectsInvalidDnsConfiguration()
 {
     QVERIFY(OnvifMaintenanceOperations::buildSetDnsRequest(false, {}).isEmpty());
     QVERIFY(OnvifMaintenanceOperations::buildSetDnsRequest(false, {"999.1.1.1"}).isEmpty());
+    QVERIFY(OnvifMaintenanceOperations::buildSetDnsRequest(false, {"127.0.0.1"}).isEmpty());
+    QVERIFY(OnvifMaintenanceOperations::buildSetDnsRequest(false, {"224.0.0.1"}).isEmpty());
+    QVERIFY(OnvifMaintenanceOperations::buildSetDnsRequest(false, {"169.254.1.1"}).isEmpty());
+    QVERIFY(OnvifMaintenanceOperations::buildSetDnsRequest(false, {"240.0.0.1"}).isEmpty());
+    QVERIFY(OnvifMaintenanceOperations::buildSetDnsRequest(false, {"1.1.1.1", "1.1.1.1"}).isEmpty());
     QVERIFY(OnvifMaintenanceOperations::buildSetDnsRequest(false, {"1.1.1.1", "8.8.8.8", "9.9.9.9"}).isEmpty());
     QVERIFY(OnvifMaintenanceOperations::buildSetDnsRequest(true, {"1.1.1.1"}).isEmpty());
 }
