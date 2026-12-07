@@ -13,6 +13,15 @@ private slots:
   QString address; QVERIFY(OnvifDnsParser::parseIpv4DnsAddress(xml,&address));
   QCOMPARE(address,QString("192.168.1.1"));
  }
+ void reportsExplicitDhcpModeAndRejectsMissingModeWhenRequested() {
+  const QByteArray xml=R"(<GetDNSResponse><DNSInformation><FromDHCP>true</FromDHCP><DNSFromDHCP><IPv4Address>1.1.1.1</IPv4Address></DNSFromDHCP></DNSInformation></GetDNSResponse>)";
+  QString address,error; bool fromDhcp=false;
+  QVERIFY2(OnvifDnsParser::parseIpv4DnsAddress(xml,&address,&error,&fromDhcp),qPrintable(error));
+  QVERIFY(fromDhcp);
+  QCOMPARE(address,QString("1.1.1.1"));
+  const QByteArray missingMode=R"(<GetDNSResponse><DNSInformation><DNSManual><IPv4Address>8.8.8.8</IPv4Address></DNSManual></DNSInformation></GetDNSResponse>)";
+  QVERIFY(!OnvifDnsParser::parseIpv4DnsAddress(missingMode,&address,&error,&fromDhcp));
+ }
  void faultsMalformedAndOversizedAreRejected() {
   QString address,error;
   QVERIFY(!OnvifDnsParser::parseIpv4DnsAddress("<Fault/>",&address,&error));
