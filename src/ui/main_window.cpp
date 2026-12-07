@@ -94,6 +94,29 @@ QGroupBox *panel(const QString &title, QWidget *parent)
     return box;
 }
 
+QString interfaceForConflictProbe(const QString &requestedName, const QString &targetText)
+{
+    if (!requestedName.trimmed().isEmpty()) return requestedName.trimmed();
+    QHostAddress target;
+    if (!target.setAddress(targetText.trimmed()) ||
+        target.protocol() != QAbstractSocket::IPv4Protocol) return {};
+    QString match;
+    for (const QNetworkInterface &interface : QNetworkInterface::allInterfaces()) {
+        const auto flags = interface.flags();
+        if (!flags.testFlag(QNetworkInterface::IsUp) ||
+            !flags.testFlag(QNetworkInterface::IsRunning) ||
+            flags.testFlag(QNetworkInterface::IsLoopBack)) continue;
+        for (const QNetworkAddressEntry &entry : interface.addressEntries()) {
+            if (entry.ip().protocol() != QAbstractSocket::IPv4Protocol ||
+                entry.prefixLength() < 1 || entry.prefixLength() > 32 ||
+                !target.isInSubnet(entry.ip(), entry.prefixLength())) continue;
+            if (!match.isEmpty() && match != interface.name()) return {};
+            match = interface.name();
+        }
+    }
+    return match;
+}
+
 QString reservedIpv4Reason(const QString &candidate, const QTableWidget *table,
                            int excludedRow)
 {
@@ -1809,8 +1832,9 @@ QWidget *MainWindow::makeMaintenanceTab(QWidget *parent)
                     .arg(device.ipAddress, address->text().trimmed()),
                 QMessageBox::Apply | QMessageBox::Cancel, QMessageBox::Cancel);
             if (answer != QMessageBox::Apply) return;
-            const QString selectedInterface = interfaceSelector_
-                ? interfaceSelector_->currentData().toString() : QString();
+            const QString selectedInterface = interfaceForConflictProbe(
+                interfaceSelector_ ? interfaceSelector_->currentData().toString() : QString(),
+                address->text().trimmed());
             const IpAddressProbeResult probe = IpConflictProbe::probe(
                 address->text().trimmed(), selectedInterface);
             if (probe.state != IpAddressProbeState::Clear) {
@@ -2120,8 +2144,9 @@ void MainWindow::startNextBulkIpv4Configuration()
         return;
     }
     const BulkIpv4Target target = bulkIpv4Queue_.at(bulkIpv4Next_);
-    const QString selectedInterface = interfaceSelector_
-        ? interfaceSelector_->currentData().toString() : QString();
+    const QString selectedInterface = interfaceForConflictProbe(
+        interfaceSelector_ ? interfaceSelector_->currentData().toString() : QString(),
+        target.address);
     const IpAddressProbeResult probe = IpConflictProbe::probe(
         target.address, selectedInterface);
     if (probe.state != IpAddressProbeState::Clear) {
