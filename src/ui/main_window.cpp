@@ -9,6 +9,7 @@
 #include "discovery/discovery_service.h"
 #include "discovery/subnet_scanner.h"
 #include "discovery/reachability_checker.h"
+#include "discovery/ip_conflict_probe.h"
 #include "adapters/network_config_validator.h"
 
 #include <QAbstractItemView>
@@ -1808,6 +1809,15 @@ QWidget *MainWindow::makeMaintenanceTab(QWidget *parent)
                     .arg(device.ipAddress, address->text().trimmed()),
                 QMessageBox::Apply | QMessageBox::Cancel, QMessageBox::Cancel);
             if (answer != QMessageBox::Apply) return;
+            const QString selectedInterface = interfaceSelector_
+                ? interfaceSelector_->currentData().toString() : QString();
+            const IpAddressProbeResult probe = IpConflictProbe::probe(
+                address->text().trimmed(), selectedInterface);
+            if (probe.state != IpAddressProbeState::Clear) {
+                QMessageBox::warning(&dialog, tr("IP address availability not verified"),
+                    tr("%1\n\nStatic IP changes are blocked unless the selected interface's live conflict probe explicitly reports clear.").arg(probe.evidence));
+                return;
+            }
             dialog.accept();
             applyNetworkButton->setEnabled(false);
             discovery_->applyStaticIpv4(device, address->text(), mask->text(), gateway->text());
@@ -2110,6 +2120,20 @@ void MainWindow::startNextBulkIpv4Configuration()
         return;
     }
     const BulkIpv4Target target = bulkIpv4Queue_.at(bulkIpv4Next_);
+    const QString selectedInterface = interfaceSelector_
+        ? interfaceSelector_->currentData().toString() : QString();
+    const IpAddressProbeResult probe = IpConflictProbe::probe(
+        target.address, selectedInterface);
+    if (probe.state != IpAddressProbeState::Clear) {
+        ++bulkIpv4Failed_;
+        ++bulkIpv4Next_;
+        const QString reason = tr("Skipped %1: %2").arg(target.address, probe.evidence);
+        recordOperation(tr("Bulk static IPv4 preflight"), target.device.ipAddress,
+                        tr("Blocked"), reason);
+        updateStatus(reason);
+        QTimer::singleShot(0, this, &MainWindow::startNextBulkIpv4Configuration);
+        return;
+    }
     updateStatus(tr("Configuring camera %1 of %2 at %3…")
         .arg(bulkIpv4Next_ + 1).arg(bulkIpv4Queue_.size()).arg(target.device.ipAddress));
     discovery_->applyStaticIpv4(target.device, target.address, target.subnetMask, target.gateway);
