@@ -49,9 +49,9 @@ QByteArray OnvifMaintenanceOperations::buildSetDhcpRequest(const QString &interf
         xml.writeStartElement(QStringLiteral("tds:NetworkInterface"));
         xml.writeStartElement(QStringLiteral("tt:IPv4"));
         xml.writeTextElement(QStringLiteral("tt:Enabled"), QStringLiteral("true"));
-        xml.writeStartElement(QStringLiteral("tt:Config"));
+        // ONVIF SetNetworkInterfaces uses IPv4NetworkInterfaceSetConfiguration:
+        // DHCP is a direct child of IPv4 (the Config wrapper is response-only).
         xml.writeTextElement(QStringLiteral("tt:DHCP"), enabled ? QStringLiteral("true") : QStringLiteral("false"));
-        xml.writeEndElement();
         xml.writeEndElement();
         xml.writeEndElement();
     });
