@@ -3,6 +3,7 @@
 #include <QHostAddress>
 #include <QXmlStreamWriter>
 #include <QAbstractSocket>
+#include <QSet>
 #include <functional>
 
 namespace {
@@ -72,8 +73,13 @@ QByteArray OnvifMaintenanceOperations::buildSetDnsRequest(bool fromDhcp,
         if (!ipv4Servers.isEmpty()) return {};
     } else {
         if (ipv4Servers.isEmpty() || ipv4Servers.size() > 2) return {};
-        for (const QString &server : ipv4Servers)
+        QSet<QString> uniqueServers;
+        for (const QString &server : ipv4Servers) {
             if (!validIpv4(server)) return {};
+            const QString normalized = QHostAddress(server.trimmed()).toString();
+            if (uniqueServers.contains(normalized)) return {};
+            uniqueServers.insert(normalized);
+        }
     }
     return envelope([&](QXmlStreamWriter &xml) {
         xml.writeStartElement(QStringLiteral("tds:SetDNS"));
