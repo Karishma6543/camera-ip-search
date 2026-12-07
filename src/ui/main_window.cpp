@@ -72,6 +72,9 @@
 #include <QPainterPath>
 #include <QRadialGradient>
 #include <QPaintEvent>
+#include <QThread>
+#include <QMetaObject>
+#include <QPointer>
 #include "oxita_theme.h"
 
 namespace {
