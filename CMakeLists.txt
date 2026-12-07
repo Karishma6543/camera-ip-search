@@ -28,15 +28,9 @@ set(CAMERA_CORE_SOURCES
     src/adapters/adapter_registry.cpp
     src/adapters/network_config_validator.h
     src/adapters/network_config_validator.cpp
-    src/app/batch_operation_preflight.h
-    src/app/batch_operation_preflight.cpp
     src/app/ip_assignment_preflight.h
     src/app/ip_assignment_preflight.cpp
-    src/app/batch_operation_runner.h
-    src/app/batch_operation_runner.cpp
     src/core/device_record.h
-    src/core/onboarding_state.h
-    src/core/onboarding_state.cpp
     src/core/device_classifier.h
     src/core/device_classifier.cpp
     src/core/operation_compatibility.h
@@ -46,8 +40,6 @@ set(CAMERA_CORE_SOURCES
     src/core/inventory_backup.h
     src/core/inventory_backup.cpp
     src/oxita_branding.qrc
-    src/core/diagnostic_logger.h
-    src/core/diagnostic_logger.cpp
     src/core/diagnostic_log.h
     src/core/diagnostic_log.cpp
     src/firmware/firmware_package_validator.h
@@ -66,8 +58,6 @@ set(CAMERA_CORE_SOURCES
     src/discovery/subnet_scanner.cpp
     src/discovery/reachability_checker.h
     src/discovery/reachability_checker.cpp
-    src/discovery/onvif_network_interface_parser.h
-    src/discovery/onvif_network_interface_parser.cpp
     src/discovery/onvif_dns_parser.h
     src/discovery/onvif_dns_parser.cpp
     src/discovery/onvif_service_parser.h
@@ -130,10 +120,8 @@ if(BUILD_TESTING)
     add_camera_test(device-identity-tests tests/device_identity_test.cpp)
     add_camera_test(camera-browser-policy-tests tests/camera_browser_policy_test.cpp)
     add_camera_test(device-classifier-tests tests/device_classifier_test.cpp)
-    add_camera_test(onboarding-state-tests tests/onboarding_state_test.cpp)
     add_camera_test(operation-compatibility-tests tests/operation_compatibility_test.cpp)
     add_camera_test(inventory-backup-tests tests/inventory_backup_test.cpp)
-    add_camera_test(onvif-network-interface-parser-tests tests/onvif_network_interface_parser_test.cpp)
     add_camera_test(onvif-dns-parser-tests tests/onvif_dns_parser_test.cpp)
     add_camera_test(onvif-service-parser-tests tests/onvif_service_parser_test.cpp)
     add_camera_test(onvif-soap-fault-parser-tests tests/onvif_soap_fault_parser_test.cpp)
@@ -141,10 +129,7 @@ if(BUILD_TESTING)
     add_camera_test(ip-assignment-planner-tests tests/ip_assignment_planner_test.cpp)
     add_camera_test(ip-assignment-preflight-tests tests/ip_assignment_preflight_test.cpp)
     add_camera_test(ip-conflict-probe-tests tests/ip_conflict_probe_test.cpp)
-    add_camera_test(batch-operation-preflight-tests tests/batch_operation_preflight_test.cpp)
-    add_camera_test(batch-operation-runner-tests tests/batch_operation_runner_test.cpp)
     add_camera_test(firmware-package-validator-tests tests/firmware_package_validator_test.cpp)
-    add_camera_test(diagnostic-logger-tests tests/diagnostic_logger_test.cpp)
     add_camera_test(diagnostic-log-tests tests/diagnostic_log_test.cpp)
     add_camera_test(discovery-wire-integration-tests tests/discovery_wire_integration_test.cpp)
     add_camera_test(main-window-smoke-tests tests/main_window_smoke_test.cpp)
