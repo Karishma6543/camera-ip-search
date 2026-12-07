@@ -5,6 +5,7 @@
 #include "core/device_classifier.h"
 #include "core/operation_compatibility.h"
 #include "core/inventory_backup.h"
+#include "app/ip_assignment_preflight.h"
 
 #include "discovery/discovery_service.h"
 #include "discovery/subnet_scanner.h"
@@ -1845,12 +1846,26 @@ QWidget *MainWindow::makeMaintenanceTab(QWidget *parent)
             QThread *probeThread = QThread::create([guard, guardedButton, device,
                 requestedInterface, proposedAddress, proposedMask, proposedGateway] {
                 const QString interfaceName = interfaceForConflictProbe(requestedInterface, proposedAddress);
-                const IpAddressProbeResult probe = IpConflictProbe::probe(proposedAddress, interfaceName);
+                const IpAssignmentTarget target{
+                    device.macAddress.isEmpty() ? device.ipAddress : device.macAddress,
+                    device.ipAddress, proposedAddress
+                };
+                const auto results = IpAssignmentPreflight::evaluate(
+                    {target}, {}, {}, [interfaceName](const QString &candidate) {
+                        return IpConflictProbe::probe(candidate, interfaceName);
+                    });
+                const IpAssignmentPreflightResult preflight = results.isEmpty()
+                    ? IpAssignmentPreflightResult{} : results.first();
+                const bool clear = preflight.state == IpAssignmentPreflightState::Ready;
+                const IpAddressProbeResult probe{
+                    clear ? IpAddressProbeState::Clear : IpAddressProbeState::Unknown,
+                    preflight.message
+                };
                 if (!guard) return;
                 QMetaObject::invokeMethod(guard, [guard, guardedButton, device,
-                    proposedAddress, proposedMask, proposedGateway, probe] {
+                    proposedAddress, proposedMask, proposedGateway, probe, clear] {
                     if (!guard) return;
-                    if (probe.state != IpAddressProbeState::Clear) {
+                    if (!clear) {
                         if (guardedButton) guardedButton->setEnabled(true);
                         const QString reason = guard->tr("%1\n\nStatic IP changes are blocked unless the selected interface's live conflict probe explicitly reports clear.").arg(probe.evidence);
                         guard->recordOperation(guard->tr("Static IPv4 preflight"), device.ipAddress,
@@ -2172,13 +2187,27 @@ void MainWindow::startNextBulkIpv4Configuration()
     QPointer<MainWindow> guard(this);
     QThread *probeThread = QThread::create([guard, target, requestedInterface] {
         const QString interfaceName = interfaceForConflictProbe(requestedInterface, target.address);
-        const IpAddressProbeResult probe = IpConflictProbe::probe(target.address, interfaceName);
+        const IpAssignmentTarget planned{
+            target.device.macAddress.isEmpty() ? target.device.ipAddress : target.device.macAddress,
+            target.device.ipAddress, target.address
+        };
+        const auto results = IpAssignmentPreflight::evaluate(
+            {planned}, {}, {}, [interfaceName](const QString &candidate) {
+                return IpConflictProbe::probe(candidate, interfaceName);
+            });
+        const IpAssignmentPreflightResult preflight = results.isEmpty()
+            ? IpAssignmentPreflightResult{} : results.first();
+        const bool clear = preflight.state == IpAssignmentPreflightState::Ready;
+        const IpAddressProbeResult probe{
+            clear ? IpAddressProbeState::Clear : IpAddressProbeState::Unknown,
+            preflight.message
+        };
         if (!guard) return;
-        QMetaObject::invokeMethod(guard, [guard, target, probe] {
+        QMetaObject::invokeMethod(guard, [guard, target, probe, clear] {
             if (!guard) return;
             guard->bulkIpv4PreflightRunning_ = false;
             if (!guard->bulkIpv4Running_) return;
-            if (probe.state != IpAddressProbeState::Clear) {
+            if (!clear) {
                 ++guard->bulkIpv4Failed_;
                 ++guard->bulkIpv4Next_;
                 const QString reason = guard->tr("Skipped %1: %2").arg(target.address, probe.evidence);
