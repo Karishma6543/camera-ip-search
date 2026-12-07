@@ -776,8 +776,18 @@ void DiscoveryService::applyStaticIpv4(const DeviceRecord &device, const QString
                     finishVerified(true);
                     return;
                 }
-                const QByteArray gatewaySoap =
-                    OnvifNetworkConfig::buildSetNetworkDefaultGatewayRequest(gateway.trimmed());
+                DeviceRecord relocatedDevice = device;
+                relocatedDevice.ipAddress = address;
+                relocatedDevice.deviceServiceUrl = verifyUrl.toString();
+                verifyDeviceIdentity(relocatedDevice,
+                    [this, relocatedDevice, device, address, gateway, verifyUrl, prefixText, finishVerified]
+                    (bool identityOk, const QString &) {
+                    if (!identityOk) {
+                        finishVerified(false);
+                        return;
+                    }
+                    const QByteArray gatewaySoap =
+                        OnvifNetworkConfig::buildSetNetworkDefaultGatewayRequest(gateway.trimmed());
                 QNetworkRequest gatewayRequest(verifyUrl);
                 gatewayRequest.setHeader(QNetworkRequest::ContentTypeHeader,
                                          QStringLiteral("application/soap+xml; charset=utf-8"));
@@ -834,6 +844,7 @@ void DiscoveryService::applyStaticIpv4(const DeviceRecord &device, const QString
                                 finishVerified(readBackVerified);
                             });
                     });
+                });
             });
     });
 }
