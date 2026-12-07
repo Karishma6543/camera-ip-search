@@ -54,4 +54,5 @@ private:
     int completedProbes_{0};
     int totalProbes_{0};
     int maxConcurrent_{48};
+    QHostAddress selectedLocalAddress_;
 };
