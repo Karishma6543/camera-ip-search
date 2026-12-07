@@ -100,12 +100,13 @@ QGroupBox *panel(const QString &title, QWidget *parent)
 
 QString interfaceForConflictProbe(const QString &requestedName, const QString &targetText)
 {
-    if (!requestedName.trimmed().isEmpty()) return requestedName.trimmed();
+    const QString requested = requestedName.trimmed();
     QHostAddress target;
     if (!target.setAddress(targetText.trimmed()) ||
         target.protocol() != QAbstractSocket::IPv4Protocol) return {};
     QString match;
     for (const QNetworkInterface &interface : QNetworkInterface::allInterfaces()) {
+        if (!requested.isEmpty() && interface.name() != requested) continue;
         const auto flags = interface.flags();
         if (!flags.testFlag(QNetworkInterface::IsUp) ||
             !flags.testFlag(QNetworkInterface::IsRunning) ||
@@ -114,6 +115,7 @@ QString interfaceForConflictProbe(const QString &requestedName, const QString &t
             if (entry.ip().protocol() != QAbstractSocket::IPv4Protocol ||
                 entry.prefixLength() < 1 || entry.prefixLength() > 32 ||
                 !target.isInSubnet(entry.ip(), entry.prefixLength())) continue;
+            if (!requested.isEmpty()) return interface.name();
             if (!match.isEmpty() && match != interface.name()) return {};
             match = interface.name();
         }
