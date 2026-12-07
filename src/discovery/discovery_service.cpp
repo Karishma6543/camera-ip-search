@@ -532,6 +532,17 @@ void DiscoveryService::factoryReset(const DeviceRecord &device, const QString &f
         return;
     }
 
+    if (!identityVerified) {
+        verifyDeviceIdentity(device, [this, device, mode](bool ok, const QString &reason) {
+            if (!ok) {
+                emit maintenanceOperationFinished(device, QStringLiteral("Factory reset"), false, reason);
+                return;
+            }
+            factoryReset(device, mode, true);
+        });
+        return;
+    }
+
     const QByteArray soap = OnvifNetworkConfig::buildSetSystemFactoryDefaultRequest(mode);
     if (soap.isEmpty()) {
         emit maintenanceOperationFinished(device, QStringLiteral("Factory reset"), false,
@@ -598,6 +609,17 @@ void DiscoveryService::applyStaticIpv4(const DeviceRecord &device, const QString
     if (!isSafeDeviceServiceUrl(oldUrl, device.ipAddress)) {
         emit networkConfigurationFinished(device, false,
             tr("The ONVIF service URL does not match the camera's current IP address."));
+        return;
+    }
+
+    if (!identityVerified) {
+        verifyDeviceIdentity(device, [this, device, address, subnetMask, gateway](bool ok, const QString &reason) {
+            if (!ok) {
+                emit networkConfigurationFinished(device, false, reason);
+                return;
+            }
+            applyStaticIpv4(device, address, subnetMask, gateway, true);
+        });
         return;
     }
 
@@ -826,6 +848,17 @@ void DiscoveryService::configureDhcp(const DeviceRecord &device, bool enabled, b
             tr("This camera has no verified ONVIF network interface or DHCP write capability."));
         return;
     }
+    if (!identityVerified) {
+        verifyDeviceIdentity(device, [this, device, enabled](bool ok, const QString &reason) {
+            if (!ok) {
+                emit maintenanceOperationFinished(device, QStringLiteral("DHCP configuration"), false, reason);
+                return;
+            }
+            configureDhcp(device, enabled, true);
+        });
+        return;
+    }
+
     const QByteArray soap = OnvifMaintenanceOperations::buildSetDhcpRequest(
         device.networkInterfaceToken, enabled);
     if (soap.isEmpty()) {
@@ -833,6 +866,17 @@ void DiscoveryService::configureDhcp(const DeviceRecord &device, bool enabled, b
             tr("Could not build a valid DHCP configuration request."));
         return;
     }
+    if (!identityVerified) {
+        verifyDeviceIdentity(device, [this, device, fromDhcp, ipv4Servers](bool ok, const QString &reason) {
+            if (!ok) {
+                emit maintenanceOperationFinished(device, QStringLiteral("DNS configuration"), false, reason);
+                return;
+            }
+            configureDns(device, fromDhcp, ipv4Servers, true);
+        });
+        return;
+    }
+
     QNetworkRequest request(QUrl(device.deviceServiceUrl));
     request.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/soap+xml; charset=utf-8"));
     request.setTransferTimeout(8000);
@@ -989,6 +1033,17 @@ void DiscoveryService::rebootDevice(const DeviceRecord &device, bool identityVer
             tr("This camera has no verified ONVIF reboot capability."));
         return;
     }
+    if (!identityVerified) {
+        verifyDeviceIdentity(device, [this, device](bool ok, const QString &reason) {
+            if (!ok) {
+                emit maintenanceOperationFinished(device, QStringLiteral("Reboot"), false, reason);
+                return;
+            }
+            rebootDevice(device, true);
+        });
+        return;
+    }
+
     QNetworkRequest request(QUrl(device.deviceServiceUrl));
     request.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/soap+xml; charset=utf-8"));
     request.setTransferTimeout(5000);
