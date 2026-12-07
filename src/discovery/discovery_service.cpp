@@ -866,17 +866,6 @@ void DiscoveryService::configureDhcp(const DeviceRecord &device, bool enabled, b
             tr("Could not build a valid DHCP configuration request."));
         return;
     }
-    if (!identityVerified) {
-        verifyDeviceIdentity(device, [this, device, fromDhcp, ipv4Servers](bool ok, const QString &reason) {
-            if (!ok) {
-                emit maintenanceOperationFinished(device, QStringLiteral("DNS configuration"), false, reason);
-                return;
-            }
-            configureDns(device, fromDhcp, ipv4Servers, true);
-        });
-        return;
-    }
-
     QNetworkRequest request(QUrl(device.deviceServiceUrl));
     request.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/soap+xml; charset=utf-8"));
     request.setTransferTimeout(8000);
@@ -961,6 +950,17 @@ void DiscoveryService::configureDns(const DeviceRecord &device, bool fromDhcp,
             tr("Enter one or two valid IPv4 DNS servers, or choose automatic DNS."));
         return;
     }
+    if (!identityVerified) {
+        verifyDeviceIdentity(device, [this, device, fromDhcp, ipv4Servers](bool ok, const QString &reason) {
+            if (!ok) {
+                emit maintenanceOperationFinished(device, QStringLiteral("DNS configuration"), false, reason);
+                return;
+            }
+            configureDns(device, fromDhcp, ipv4Servers, true);
+        });
+        return;
+    }
+
     QNetworkRequest request(QUrl(device.deviceServiceUrl));
     request.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/soap+xml; charset=utf-8"));
     request.setTransferTimeout(8000);
