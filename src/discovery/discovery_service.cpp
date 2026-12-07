@@ -385,7 +385,133 @@ void DiscoveryService::trackEnrichmentReply(QNetworkReply *reply)
 }
 
 
-void DiscoveryService::factoryReset(const DeviceRecord &device, const QString &factoryDefaultType)
+void DiscoveryService::verifyDeviceIdentity(
+    const DeviceRecord &device,
+    const std::function<void(bool, const QString &)> &callback)
+{
+    const QUrl url(device.deviceServiceUrl);
+    if (!isSafeDeviceServiceUrl(url, device.ipAddress)) {
+        callback(false, tr("The selected ONVIF endpoint is no longer safe or does not match the camera IP."));
+        return;
+    }
+    const QString expectedSerial = device.serialNumber.trimmed();
+    const QString expectedHardware = device.hardwareId.trimmed();
+    QString expectedMac = device.macAddress;
+    expectedMac.remove(QRegularExpression(QStringLiteral("[^0-9A-Fa-f]")));
+    expectedMac = expectedMac.toUpper();
+    if (expectedSerial.isEmpty() && expectedHardware.isEmpty() && expectedMac.isEmpty()) {
+        callback(false, tr("Sensitive changes are blocked because no previously recorded serial number, hardware ID or MAC address is available for identity verification."));
+        return;
+    }
+
+    const QByteArray soap = R"(<?xml version="1.0" encoding="UTF-8"?>
+<s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope"
+ xmlns:tds="http://www.onvif.org/ver10/device/wsdl">
+ <s:Body><tds:GetDeviceInformation/></s:Body>
+</s:Envelope>)";
+    QNetworkRequest request(url);
+    request.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/soap+xml; charset=utf-8"));
+    request.setTransferTimeout(5000);
+    request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);
+    QNetworkReply *reply = postOnvifRequest(request, soap);
+    guardOnvifReply(reply);
+    connect(reply, &QNetworkReply::finished, this,
+            [this, reply, device, expectedSerial, expectedHardware, expectedMac, callback] {
+        const QByteArray payload = reply->readAll();
+        const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        const bool transportOk = reply->error() == QNetworkReply::NoError && status >= 200 && status < 300;
+        reply->deleteLater();
+        if (isWsseAuthenticationFailure(payload, status) &&
+            requestWsseCredentials(device, QStringLiteral("GetDeviceInformation.Identity"))) {
+            verifyDeviceIdentity(device, callback);
+            return;
+        }
+        if (!transportOk || payload.isEmpty() || payload.size() > kMaxOnvifResponseBytes) {
+            callback(false, tr("Fresh ONVIF GetDeviceInformation failed; sensitive operation was blocked."));
+            return;
+        }
+
+        QXmlStreamReader xml(payload);
+        QString actualSerial, actualHardware;
+        bool responseSeen = false;
+        while (!xml.atEnd()) {
+            xml.readNext();
+            if (!xml.isStartElement()) continue;
+            const QString name = xml.name().toString();
+            if (name == QStringLiteral("GetDeviceInformationResponse")) responseSeen = true;
+            else if (name == QStringLiteral("SerialNumber")) actualSerial = xml.readElementText().trimmed();
+            else if (name == QStringLiteral("HardwareId")) actualHardware = xml.readElementText().trimmed();
+        }
+        if (xml.hasError() || !responseSeen) {
+            callback(false, tr("Fresh ONVIF device identity response was malformed; sensitive operation was blocked."));
+            return;
+        }
+        if (!expectedSerial.isEmpty() &&
+            (actualSerial.isEmpty() || actualSerial != expectedSerial)) {
+            callback(false, tr("Camera serial number changed or could not be confirmed. Sensitive operation was blocked."));
+            return;
+        }
+        if (!expectedHardware.isEmpty() &&
+            (actualHardware.isEmpty() || actualHardware != expectedHardware)) {
+            callback(false, tr("Camera hardware ID changed or could not be confirmed. Sensitive operation was blocked."));
+            return;
+        }
+        if (!expectedSerial.isEmpty() || !expectedHardware.isEmpty()) {
+            callback(true, tr("Fresh ONVIF serial/hardware identity matched the selected camera."));
+            return;
+        }
+
+        const QByteArray interfacesSoap = R"(<?xml version="1.0" encoding="UTF-8"?>
+<s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope"
+ xmlns:tds="http://www.onvif.org/ver10/device/wsdl">
+ <s:Body><tds:GetNetworkInterfaces/></s:Body>
+</s:Envelope>)";
+        QNetworkRequest interfacesRequest(QUrl(device.deviceServiceUrl));
+        interfacesRequest.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/soap+xml; charset=utf-8"));
+        interfacesRequest.setTransferTimeout(5000);
+        interfacesRequest.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);
+        QNetworkReply *interfacesReply = postOnvifRequest(interfacesRequest, interfacesSoap);
+        guardOnvifReply(interfacesReply);
+        connect(interfacesReply, &QNetworkReply::finished, this,
+                [this, interfacesReply, device, expectedMac, callback] {
+            const QByteArray body = interfacesReply->readAll();
+            const int code = interfacesReply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+            const bool ok = interfacesReply->error() == QNetworkReply::NoError &&
+                            code >= 200 && code < 300;
+            interfacesReply->deleteLater();
+            if (!ok || body.isEmpty() || body.size() > kMaxOnvifResponseBytes) {
+                callback(false, tr("Fresh ONVIF interface identity could not be read; sensitive operation was blocked."));
+                return;
+            }
+            QXmlStreamReader reader(body);
+            QString token, mac;
+            bool matched = false;
+            while (!reader.atEnd()) {
+                reader.readNext();
+                if (reader.isStartElement() && reader.name() == QStringLiteral("NetworkInterface")) {
+                    token = reader.attributes().value(QStringLiteral("token")).toString();
+                    mac.clear();
+                } else if (reader.isStartElement() && reader.name() == QStringLiteral("HwAddress")) {
+                    mac = reader.readElementText().trimmed();
+                } else if (reader.isEndElement() && reader.name() == QStringLiteral("NetworkInterface")) {
+                    QString normalized = mac;
+                    normalized.remove(QRegularExpression(QStringLiteral("[^0-9A-Fa-f]")));
+                    if ((device.networkInterfaceToken.isEmpty() ||
+                         token == device.networkInterfaceToken) &&
+                        normalized.toUpper() == expectedMac) {
+                        matched = true;
+                        break;
+                    }
+                }
+            }
+            callback(!reader.hasError() && matched,
+                matched ? tr("Fresh ONVIF interface MAC matched the selected camera.")
+                        : tr("Camera MAC/interface identity changed or could not be confirmed. Sensitive operation was blocked."));
+        });
+    });
+}
+
+void DiscoveryService::factoryReset(const DeviceRecord &device, const QString &factoryDefaultType, bool identityVerified)
 {
     const QString mode = factoryDefaultType.trimmed();
     if (mode != QStringLiteral("Soft") && mode != QStringLiteral("Hard")) {
@@ -444,7 +570,8 @@ void DiscoveryService::factoryReset(const DeviceRecord &device, const QString &f
 }
 
 void DiscoveryService::applyStaticIpv4(const DeviceRecord &device, const QString &address,
-                                             const QString &subnetMask, const QString &gateway)
+                                             const QString &subnetMask, const QString &gateway,
+                                             bool identityVerified)
 {
     QString validationError;
     if (!NetworkConfigValidator::validateStaticIpv4(address, subnetMask, gateway, QString(), &validationError)) {
@@ -689,7 +816,7 @@ void DiscoveryService::applyStaticIpv4(const DeviceRecord &device, const QString
 }
 
 
-void DiscoveryService::configureDhcp(const DeviceRecord &device, bool enabled)
+void DiscoveryService::configureDhcp(const DeviceRecord &device, bool enabled, bool identityVerified)
 {
     const DeviceAdapter *adapter = adapterRegistry_.adapterFor(device);
     if (!adapter || !adapter->supports(DeviceOperation::ConfigureDhcp) ||
@@ -774,7 +901,7 @@ void DiscoveryService::configureDhcp(const DeviceRecord &device, bool enabled)
 }
 
 void DiscoveryService::configureDns(const DeviceRecord &device, bool fromDhcp,
-                                    const QStringList &ipv4Servers)
+                                    const QStringList &ipv4Servers, bool identityVerified)
 {
     const DeviceAdapter *adapter = adapterRegistry_.adapterFor(device);
     if (!adapter || !adapter->supports(DeviceOperation::ConfigureDns) ||
@@ -852,7 +979,7 @@ void DiscoveryService::configureDns(const DeviceRecord &device, bool fromDhcp,
     });
 }
 
-void DiscoveryService::rebootDevice(const DeviceRecord &device)
+void DiscoveryService::rebootDevice(const DeviceRecord &device, bool identityVerified)
 {
     const DeviceAdapter *adapter = adapterRegistry_.adapterFor(device);
     if (!adapter || !adapter->supports(DeviceOperation::Reboot) ||
