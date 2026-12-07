@@ -4,7 +4,7 @@
 namespace {
 void setError(QString *error, const QString &message) { if (error) *error = message; }
 }
-bool OnvifDnsParser::parseIpv4DnsAddress(const QByteArray &payload, QString *address, QString *error)
+bool OnvifDnsParser::parseIpv4DnsAddress(const QByteArray &payload, QString *address, QString *error, bool *fromDhcp)
 {
     if (!address) { setError(error, QStringLiteral("Output DNS address is required.")); return false; }
     address->clear();
@@ -14,6 +14,8 @@ bool OnvifDnsParser::parseIpv4DnsAddress(const QByteArray &payload, QString *add
     QXmlStreamReader xml(payload);
     QString manual, dhcp;
     bool responseSeen = false;
+    bool modeSeen = false;
+    bool dhcpMode = false;
     while (!xml.atEnd()) {
         xml.readNext();
         if (!xml.isStartElement()) continue;
@@ -22,6 +24,14 @@ bool OnvifDnsParser::parseIpv4DnsAddress(const QByteArray &payload, QString *add
             setError(error, QStringLiteral("Camera returned a SOAP fault.")); return false;
         }
         if (name == QStringLiteral("GetDNSResponse")) responseSeen = true;
+        else if (name == QStringLiteral("FromDHCP")) {
+            const QString value = xml.readElementText(QXmlStreamReader::SkipChildElements).trimmed().toLower();
+            if (value == QStringLiteral("true") || value == QStringLiteral("1")) {
+                modeSeen = true; dhcpMode = true;
+            } else if (value == QStringLiteral("false") || value == QStringLiteral("0")) {
+                modeSeen = true; dhcpMode = false;
+            }
+        }
         else if (name == QStringLiteral("DNSManual") || name == QStringLiteral("DNSFromDHCP")) {
             const bool isManual = name == QStringLiteral("DNSManual");
             while (xml.readNextStartElement()) {
@@ -42,5 +52,12 @@ bool OnvifDnsParser::parseIpv4DnsAddress(const QByteArray &payload, QString *add
         setError(error, QStringLiteral("Malformed or unexpected GetDNS response.")); return false;
     }
     *address = !manual.isEmpty() ? manual : dhcp;
+    if (fromDhcp) {
+        if (!modeSeen) {
+            setError(error, QStringLiteral("GetDNS response did not include a valid FromDHCP mode."));
+            return false;
+        }
+        *fromDhcp = dhcpMode;
+    }
     return true;
 }
