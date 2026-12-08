@@ -77,6 +77,11 @@ void MainWindowSmokeTest::initializeActionUsesEmbeddedCameraSetupWorkflow()
     QVERIFY(initialize->text().contains(QStringLiteral("Initialize"), Qt::CaseInsensitive));
     QVERIFY(initialize->toolTip().contains(QStringLiteral("inside Oxita"), Qt::CaseInsensitive));
     QVERIFY(!initialize->isEnabled());
+    const auto *toolbarInitialize = window.findChild<QPushButton *>(
+        QStringLiteral("initializeSelectedDeviceButton"));
+    QVERIFY2(toolbarInitialize, "A direct Initialize device action must be available from the discovery toolbar.");
+    QVERIFY(toolbarInitialize->text().contains(QStringLiteral("Initialize"), Qt::CaseInsensitive));
+    QVERIFY(!toolbarInitialize->isEnabled());
 }
 
 void MainWindowSmokeTest::networkInterfaceHotplugMonitorIsEnabled()
