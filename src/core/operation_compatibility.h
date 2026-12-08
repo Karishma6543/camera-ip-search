@@ -5,6 +5,8 @@
 #include <QString>
 #include <QVector>
 
+class DeviceAdapter;
+
 namespace OperationCompatibility
 {
 enum class Status {
@@ -23,5 +25,7 @@ struct Entry {
 };
 
 QVector<Entry> evaluate(const DeviceRecord &device);
+// Uses the adapter selected by the active DiscoveryService registry. A null
+// pointer means no adapter matched; it does not fall back to a new registry.
 QString statusLabel(Status status);
 }
