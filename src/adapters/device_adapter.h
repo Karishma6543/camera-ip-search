@@ -32,6 +32,12 @@ public:
     virtual QString id() const = 0;
     virtual QString displayName() const = 0;
     virtual bool canHandle(const DeviceRecord &device) const = 0;
+
+    // More specific vendor/model adapters should return a higher priority than
+    // generic protocol adapters. Equal highest priorities are treated as
+    // ambiguous by AdapterRegistry; registration order is never a tie-breaker.
+    virtual int matchPriority(const DeviceRecord &) const { return 0; }
+
     virtual QStringList verifiedReadOperations() const = 0;
 
     // Empty by default: write operations must be explicitly implemented by an adapter.
