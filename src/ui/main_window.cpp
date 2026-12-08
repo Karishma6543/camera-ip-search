@@ -2190,7 +2190,7 @@ void MainWindow::updateDeviceDetailsProfile(int row)
         if (const auto *sourcesItem = deviceTable_->item(row, 8))
             compatibilityDevice.discoverySources = sourcesItem->text().split(QStringLiteral(", "), Qt::SkipEmptyParts);
         details << tr("OPERATION COMPATIBILITY (evidence-based)");
-        for (const auto &entry : OperationCompatibility::evaluate(compatibilityDevice, discovery_->adapterFor(compatibilityDevice))) {
+        for (const auto &entry : OperationCompatibility::evaluate(compatibilityDevice)) {
             details << tr("%1: %2. %3")
                 .arg(entry.operation, OperationCompatibility::statusLabel(entry.status), entry.evidence);
         }
