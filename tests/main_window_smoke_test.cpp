@@ -1253,10 +1253,26 @@ void MainWindowSmokeTest::sendsAndVerifiesOnvifFactoryResetRequest()
                 const qsizetype bodyLength = match.hasMatch() ? match.captured(1).toLongLong() : 0;
                 if (request.size() < headerEnd + 4 + bodyLength) return;
                 const QByteArray body = request.mid(headerEnd + 4, bodyLength);
-                if (!body.contains("SetSystemFactoryDefault") || !body.contains("<tds:FactoryDefault>Soft</tds:FactoryDefault>")) return;
-                requestSeen = true;
-                const QByteArray responseBody = QByteArrayLiteral("<s:Envelope xmlns:s='urn:soap' xmlns:tds='urn:onvif'><s:Body><tds:SetSystemFactoryDefaultResponse/></s:Body></s:Envelope>");
-                const QByteArray response = QByteArrayLiteral("HTTP/1.1 200 OK\r\nContent-Type: application/soap+xml\r\nContent-Length: ") + QByteArray::number(responseBody.size()) + QByteArrayLiteral("\r\nConnection: close\r\n\r\n") + responseBody;
+                QByteArray responseBody;
+                if (body.contains("GetDeviceInformation")) {
+                    responseBody = QByteArrayLiteral(
+                        "<s:Envelope xmlns:s='http://www.w3.org/2003/05/soap-envelope' "
+                        "xmlns:tds='http://www.onvif.org/ver10/device/wsdl'><s:Body>"
+                        "<tds:GetDeviceInformationResponse><tds:SerialNumber>factory-reset-serial</tds:SerialNumber>"
+                        "<tds:HardwareId>factory-reset-hardware</tds:HardwareId>"
+                        "</tds:GetDeviceInformationResponse></s:Body></s:Envelope>");
+                } else if (body.contains("SetSystemFactoryDefault") &&
+                           body.contains("<tds:FactoryDefault>Soft</tds:FactoryDefault>")) {
+                    requestSeen = true;
+                    responseBody = QByteArrayLiteral(
+                        "<s:Envelope xmlns:s='urn:soap' xmlns:tds='urn:onvif'><s:Body>"
+                        "<tds:SetSystemFactoryDefaultResponse/></s:Body></s:Envelope>");
+                } else {
+                    return;
+                }
+                const QByteArray response = QByteArrayLiteral("HTTP/1.1 200 OK\r\nContent-Type: application/soap+xml\r\nContent-Length: ")
+                    + QByteArray::number(responseBody.size())
+                    + QByteArrayLiteral("\r\nConnection: close\r\n\r\n") + responseBody;
                 peer->write(response);
                 peer->disconnectFromHost();
             });
@@ -1277,6 +1293,8 @@ void MainWindowSmokeTest::sendsAndVerifiesOnvifFactoryResetRequest()
     DeviceRecord device;
     device.ipAddress = QStringLiteral("127.0.0.1");
     device.deviceServiceUrl = QStringLiteral("http://127.0.0.1:%1/onvif/device_service").arg(camera.serverPort());
+    device.serialNumber = QStringLiteral("factory-reset-serial");
+    device.hardwareId = QStringLiteral("factory-reset-hardware");
     device.onvifEndpoint = QStringLiteral("urn:uuid:factory-reset-test");
     device.discoverySources << QStringLiteral("ONVIF WS-Discovery");
     service.factoryReset(device, QStringLiteral("Soft"));
