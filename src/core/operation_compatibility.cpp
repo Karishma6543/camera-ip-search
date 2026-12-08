@@ -1,7 +1,7 @@
 #include "core/operation_compatibility.h"
 
 #include "adapters/device_adapter.h"
-#include "adapters/onvif_adapter.h"
+#include "adapters/adapter_registry.h"
 
 #include <array>
 
@@ -52,14 +52,15 @@ QVector<OperationCompatibility::Entry> OperationCompatibility::evaluate(const De
 {
     QVector<Entry> entries;
     entries.reserve(static_cast<qsizetype>(definitions.size()));
-    const OnvifAdapter adapter;
-    const bool adapterAvailable = adapter.canHandle(device);
+    const AdapterRegistry registry;
+    const DeviceAdapter *adapter = registry.adapterFor(device);
+    const bool adapterAvailable = adapter != nullptr;
 
     for (const OperationDefinition &definition : definitions) {
         const QString label = QString::fromLatin1(definition.label);
         const QString service = QString::fromLatin1(definition.service);
         const QString responseSource = QString::fromLatin1(definition.responseSource);
-        const bool implemented = adapterAvailable && adapter.supports(definition.operation);
+        const bool implemented = adapterAvailable && adapter->supports(definition.operation);
         const bool advertised = hasService(device, service);
         const bool responded = hasSource(device, responseSource);
 
