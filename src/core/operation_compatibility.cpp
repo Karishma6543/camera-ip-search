@@ -1,6 +1,7 @@
 #include "core/operation_compatibility.h"
 
 #include "adapters/device_adapter.h"
+#include "adapters/adapter_registry.h"
 
 #include <array>
 
