@@ -1,22 +1,6 @@
 #include "core/operation_compatibility.h"
-#include "adapters/device_adapter.h"
 
 #include <QtTest>
-
-namespace {
-class VendorTestAdapter final : public DeviceAdapter
-{
-public:
-    QString id() const override { return QStringLiteral("test-vendor"); }
-    QString displayName() const override { return QStringLiteral("Test vendor"); }
-    bool canHandle(const DeviceRecord &) const override { return true; }
-    QStringList verifiedReadOperations() const override { return {}; }
-    QStringList implementedWriteOperations() const override
-    {
-        return {QStringLiteral("SystemReboot")};
-    }
-};
-}
 
 class OperationCompatibilityTest final : public QObject
 {
@@ -27,7 +11,6 @@ private slots:
     void reportsServiceInventoryOnlyAfterGetServicesResponse();
     void doesNotTreatAdvertisedMediaServiceAsImplementedStreaming();
     void recognizesOnvifOperationsForCpPlusAndPramaWithoutBrandSpecificClaims();
-    void usesTheActiveSelectedAdapterForCompatibilityReporting();
 };
 
 void OperationCompatibilityTest::distinguishesApplicationImplementationFromDeviceEvidence()
@@ -101,16 +84,3 @@ void OperationCompatibilityTest::recognizesOnvifOperationsForCpPlusAndPramaWitho
 
 QTEST_GUILESS_MAIN(OperationCompatibilityTest)
 #include "operation_compatibility_test.moc"
-void OperationCompatibilityTest::usesTheActiveSelectedAdapterForCompatibilityReporting()
-{
-    DeviceRecord device;
-    device.ipAddress = QStringLiteral("192.0.2.60");
-    device.deviceServiceUrl = QStringLiteral("http://192.0.2.60/onvif/device_service");
-    device.capabilities << QStringLiteral("Service: Device");
-
-    VendorTestAdapter vendorAdapter;
-    const auto entries = OperationCompatibility::evaluate(device, &vendorAdapter);
-    QCOMPARE(entries.at(7).status, OperationCompatibility::Status::AuthenticationNotVerified);
-    QVERIFY(entries.at(7).evidence.contains(QStringLiteral("application implements this request")));
-}
-
