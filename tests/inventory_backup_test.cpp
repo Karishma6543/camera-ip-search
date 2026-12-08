@@ -122,7 +122,7 @@ void InventoryBackupTest::sqliteFullFailureDoesNotCorruptExistingRows()
     QSqlQuery limit(database);
     QVERIFY(limit.exec(QStringLiteral("PRAGMA max_page_count=2")));
     QSqlQuery insert(database);
-    insert.prepare(QStringLiteral("INSERT INTO devices VALUES (:name)"));
+    insert.prepare(QStringLiteral("INSERT INTO devices (name) VALUES (:name)"));
     insert.bindValue(QStringLiteral(":name"), QString(256 * 1024, QLatin1Char('x')));
     QVERIFY2(!insert.exec(), "The constrained SQLite database should report SQLITE_FULL.");
     QVERIFY(insert.lastError().text().contains(QStringLiteral("full"), Qt::CaseInsensitive));
