@@ -1,7 +1,26 @@
 #include "adapters/adapter_registry.h"
 #include "adapters/onvif_adapter.h"
 
+#include <memory>
+
 #include <QtTest>
+
+namespace {
+class MatchingTestAdapter final : public DeviceAdapter
+{
+public:
+    MatchingTestAdapter(QString adapterId, int priority)
+        : adapterId_(std::move(adapterId)), priority_(priority) {}
+    QString id() const override { return adapterId_; }
+    QString displayName() const override { return adapterId_; }
+    bool canHandle(const DeviceRecord &) const override { return true; }
+    int matchPriority(const DeviceRecord &) const override { return priority_; }
+    QStringList verifiedReadOperations() const override { return {}; }
+private:
+    QString adapterId_;
+    int priority_;
+};
+}
 
 class AdapterRegistryTest final : public QObject
 {
@@ -13,6 +32,8 @@ private slots:
     void exposesOnlyImplementedReadOperations();
     void exposesImplementedOnvifWriteOperations();
     void exposesFactoryResetOnlyForOnvifAdapter();
+    void prefersSpecificVendorAdapterOverGenericProtocolAdapter();
+    void rejectsAmbiguousHighestPriorityAdapters();
 };
 
 void AdapterRegistryTest::recognizesOnvifDeviceService()
@@ -97,6 +118,31 @@ void AdapterRegistryTest::exposesFactoryResetOnlyForOnvifAdapter()
     QVERIFY(adapter);
     QVERIFY(adapter->supports(DeviceOperation::FactoryReset));
     QVERIFY(registry.implementedWriteOperations(device).contains(QStringLiteral("SetSystemFactoryDefault")));
+}
+
+void AdapterRegistryTest::prefersSpecificVendorAdapterOverGenericProtocolAdapter()
+{
+    DeviceRecord device;
+    device.ipAddress = QStringLiteral("192.168.1.20");
+    device.deviceServiceUrl = QStringLiteral("http://192.168.1.20/onvif/device_service");
+    device.discoverySources << QStringLiteral("ONVIF WS-Discovery");
+    AdapterRegistry registry;
+    QVERIFY(registry.registerAdapter(std::make_unique<MatchingTestAdapter>(QStringLiteral("cpplus-model"), 100)));
+    const DeviceAdapter *adapter = registry.adapterFor(device);
+    QVERIFY(adapter);
+    QCOMPARE(adapter->id(), QStringLiteral("cpplus-model"));
+}
+
+void AdapterRegistryTest::rejectsAmbiguousHighestPriorityAdapters()
+{
+    DeviceRecord device;
+    device.ipAddress = QStringLiteral("192.168.1.20");
+    device.deviceServiceUrl = QStringLiteral("http://192.168.1.20/onvif/device_service");
+    device.discoverySources << QStringLiteral("ONVIF WS-Discovery");
+    AdapterRegistry registry;
+    QVERIFY(registry.registerAdapter(std::make_unique<MatchingTestAdapter>(QStringLiteral("vendor-a"), 100)));
+    QVERIFY(registry.registerAdapter(std::make_unique<MatchingTestAdapter>(QStringLiteral("vendor-b"), 100)));
+    QVERIFY(!registry.adapterFor(device));
 }
 
 QTEST_MAIN(AdapterRegistryTest)
