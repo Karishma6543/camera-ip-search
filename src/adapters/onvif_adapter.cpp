@@ -29,6 +29,13 @@ bool OnvifAdapter::canHandle(const DeviceRecord &device) const
             device.discoverySources.contains(QStringLiteral("ONVIF GetDeviceInformation")));
 }
 
+int OnvifAdapter::matchPriority(const DeviceRecord &) const
+{
+    // Generic ONVIF is preferred over an unranked fallback, but exact
+    // vendor/model adapters should explicitly return a higher score.
+    return 10;
+}
+
 QStringList OnvifAdapter::verifiedReadOperations() const
 {
     return {

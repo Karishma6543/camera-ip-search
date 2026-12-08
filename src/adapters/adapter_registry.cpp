@@ -2,6 +2,7 @@
 
 #include "adapters/onvif_adapter.h"
 
+#include <limits>
 #include <utility>
 
 AdapterRegistry::AdapterRegistry()
@@ -29,9 +30,22 @@ bool AdapterRegistry::registerAdapter(std::unique_ptr<DeviceAdapter> adapter)
 
 const DeviceAdapter *AdapterRegistry::adapterFor(const DeviceRecord &device) const
 {
-    for (const auto &adapter : adapters_)
-        if (adapter->canHandle(device)) return adapter.get();
-    return nullptr;
+    const DeviceAdapter *best = nullptr;
+    int bestPriority = std::numeric_limits<int>::min();
+    bool ambiguous = false;
+    for (const auto &adapter : adapters_) {
+        if (!adapter->canHandle(device))
+            continue;
+        const int priority = adapter->matchPriority(device);
+        if (!best || priority > bestPriority) {
+            best = adapter.get();
+            bestPriority = priority;
+            ambiguous = false;
+        } else if (priority == bestPriority) {
+            ambiguous = true;
+        }
+    }
+    return ambiguous ? nullptr : best;
 }
 
 QStringList AdapterRegistry::supportedReadOperations(const DeviceRecord &device) const

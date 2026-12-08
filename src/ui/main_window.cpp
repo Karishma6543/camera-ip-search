@@ -1419,26 +1419,40 @@ QWidget *MainWindow::makeMaintenanceTab(QWidget *parent)
         device.discoverySources = cell(8).split(QStringLiteral(", "), Qt::SkipEmptyParts);
         return device;
     };
-    const auto requireSelectedOnvif = [this, selectedOnvifDevice]() {
+    const auto requireSelectedOnvifService = [this, selectedOnvifDevice]() {
         const DeviceRecord device = selectedOnvifDevice();
-        if (device.ipAddress.isEmpty() || device.deviceServiceUrl.isEmpty() ||
-            device.networkInterfaceToken.isEmpty()) {
-            QMessageBox::warning(this, tr("ONVIF operation unavailable"),
-                tr("Select a camera and refresh its device information first. A valid ONVIF service URL and interface token are required."));
+        const QUrl endpoint(device.deviceServiceUrl);
+        const bool validEndpoint = endpoint.isValid() &&
+            (endpoint.scheme() == QStringLiteral("http") || endpoint.scheme() == QStringLiteral("https")) &&
+            endpoint.host().compare(device.ipAddress, Qt::CaseInsensitive) == 0 &&
+            endpoint.userInfo().isEmpty() && endpoint.query().isEmpty() && endpoint.fragment().isEmpty();
+        if (device.ipAddress.isEmpty() || !validEndpoint) {
+            QMessageBox::warning(this, tr("ONVIF service unavailable"),
+                tr("Select a camera and refresh its device information first. A valid ONVIF device-service URL on the camera's current IP address is required."));
             return DeviceRecord{};
         }
         return device;
     };
-    connect(enableDhcpButton, &QPushButton::clicked, this, [this, requireSelectedOnvif] {
-        const DeviceRecord device = requireSelectedOnvif();
+    const auto requireSelectedOnvifInterface = [this, requireSelectedOnvifService]() {
+        DeviceRecord device = requireSelectedOnvifService();
+        if (device.ipAddress.isEmpty()) return DeviceRecord{};
+        if (device.networkInterfaceToken.isEmpty()) {
+            QMessageBox::warning(this, tr("ONVIF network interface unavailable"),
+                tr("The camera answered ONVIF, but Oxita could not verify a network interface matching its current IP address. Refresh the device and check that the camera exposes GetNetworkInterfaces with an IPv4 address and prefix length. Static IP and DHCP changes remain disabled until this evidence is available."));
+            return DeviceRecord{};
+        }
+        return device;
+    };
+    connect(enableDhcpButton, &QPushButton::clicked, this, [this, requireSelectedOnvifInterface] {
+        const DeviceRecord device = requireSelectedOnvifInterface();
         if (device.ipAddress.isEmpty()) return;
         if (QMessageBox::question(this, tr("Enable DHCP"),
                 tr("Enable DHCP on %1? Its IP address may change and the camera may disconnect. You may need to run discovery again.")
                     .arg(device.ipAddress), QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel) != QMessageBox::Yes) return;
         discovery_->configureDhcp(device, true);
     });
-    connect(configureDnsButton, &QPushButton::clicked, this, [this, requireSelectedOnvif] {
-        const DeviceRecord device = requireSelectedOnvif();
+    connect(configureDnsButton, &QPushButton::clicked, this, [this, requireSelectedOnvifService] {
+        const DeviceRecord device = requireSelectedOnvifService();
         if (device.ipAddress.isEmpty()) return;
         QDialog dialog(this);
         dialog.setWindowTitle(tr("Configure camera DNS"));
@@ -1475,8 +1489,8 @@ QWidget *MainWindow::makeMaintenanceTab(QWidget *parent)
         }
         discovery_->configureDns(device, fromDhcp, servers);
     });
-    connect(rebootButton, &QPushButton::clicked, this, [this, requireSelectedOnvif] {
-        const DeviceRecord device = requireSelectedOnvif();
+    connect(rebootButton, &QPushButton::clicked, this, [this, requireSelectedOnvifService] {
+        const DeviceRecord device = requireSelectedOnvifService();
         if (device.ipAddress.isEmpty()) return;
         if (QMessageBox::warning(this, tr("Reboot camera"),
                 tr("Reboot %1? Live streams and connections will be interrupted temporarily.")
