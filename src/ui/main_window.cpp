@@ -552,6 +552,11 @@ void MainWindow::buildUi()
     renameButton->setEnabled(false);
     renameButton->setObjectName(QStringLiteral("renameLabelButton"));
     actionRow->addWidget(renameButton);
+    initializeSelectedButton_ = actionButton(tr("Initialize device"), toolbar, true);
+    initializeSelectedButton_->setObjectName(QStringLiteral("initializeSelectedDeviceButton"));
+    initializeSelectedButton_->setToolTip(tr("Open the selected discovered device's own setup experience inside Oxita, then rediscover and verify its identity."));
+    initializeSelectedButton_->setEnabled(false);
+    actionRow->addWidget(initializeSelectedButton_);
     actionRow->addStretch();
     reachabilityButton_ = actionButton(tr("Check reachability"), toolbar);
     reachabilityButton_->setToolTip(tr("Check checked devices, selected devices or the full inventory."));
@@ -1056,6 +1061,7 @@ void MainWindow::buildUi()
         updateStatus(tr("Exported %1 device(s) to %2.").arg(exported).arg(QFileInfo(path).fileName()));
     });
     connect(openWebButton_, &QPushButton::clicked, this, &MainWindow::openSelectedWebInterface);
+    connect(initializeSelectedButton_, &QPushButton::clicked, this, &MainWindow::openSelectedWebInterface);
     connect(deviceTable_, &QTableWidget::itemSelectionChanged, this, [this] {
         const int row = selectedDeviceRow();
         const bool hasSelection = row >= 0;
@@ -1069,6 +1075,7 @@ void MainWindow::buildUi()
             !ipItem->data(Qt::UserRole + 7).toString().isEmpty() &&
             ipItem->data(Qt::UserRole + 16).toBool();
         openWebButton_->setEnabled(hasSelection);
+        if (initializeSelectedButton_) initializeSelectedButton_->setEnabled(hasSelection);
         refreshDeviceButton_->setEnabled(hasOnvifService);
         if (auto *button = findChild<QPushButton *>(QStringLiteral("renameLabelButton")))
             button->setEnabled(hasSelection);
@@ -1291,7 +1298,7 @@ QWidget *MainWindow::makeMaintenanceTab(QWidget *parent)
     auto *deviceLayout = new QVBoxLayout(devicePanel);
     deviceLayout->setSpacing(8);
     auto *deviceDescription = mutedLabel(
-        tr("Initialize opens the selected camera's own setup page inside Oxita. The camera controls its activation process; Oxita verifies the device again after setup."),
+        tr("Select any discovered camera or IP candidate and choose Initialize device. Oxita opens its setup page inside the app, then rediscovers and verifies the same device. Vendor activation is model- and firmware-dependent."),
         devicePanel);
     deviceLayout->addWidget(deviceDescription);
     auto *deviceActions = new QGridLayout();
@@ -1299,7 +1306,7 @@ QWidget *MainWindow::makeMaintenanceTab(QWidget *parent)
     deviceActions->setVerticalSpacing(8);
     refreshDeviceButton_ = actionButton(tr("Refresh device info"), devicePanel);
     refreshDeviceButton_->setEnabled(false);
-    openWebButton_ = actionButton(tr("Initialize / open camera setup"), devicePanel, true);
+    openWebButton_ = actionButton(tr("Initialize device"), devicePanel, true);
     openWebButton_->setObjectName(QStringLiteral("initializeCameraButton"));
     openWebButton_->setToolTip(tr("Open the selected camera web interface inside Oxita. Complete its own setup, then rediscover to verify."));
     openWebButton_->setEnabled(false);
@@ -3209,6 +3216,8 @@ QUrl MainWindow::selectedCameraWebUrl() const
             url.setPort(8443);
         } else if (openPorts.contains(QStringLiteral("8080"))) {
             url.setPort(8080);
+        } else if (openPorts.contains(QStringLiteral("8000"))) {
+            url.setPort(8000);
         }
     }
     return url;
@@ -3238,9 +3247,11 @@ void MainWindow::openSelectedWebInterface()
         ? deviceTable_->item(row, 4)->text().trimmed() : QString();
     expectedDevice.macAddress = deviceTable_->item(row, 5)
         ? deviceTable_->item(row, 5)->text().trimmed() : QString();
+    expectedDevice.firmwareVersion = deviceTable_->item(row, 6)
+        ? deviceTable_->item(row, 6)->text().trimmed() : QString();
     expectedDevice.serialNumber = deviceTable_->item(row, 9)
         ? deviceTable_->item(row, 9)->text().trimmed() : QString();
-    expectedDevice.firmwareVersion = deviceTable_->item(row, 10)
+    expectedDevice.hardwareId = deviceTable_->item(row, 10)
         ? deviceTable_->item(row, 10)->text().trimmed() : QString();
     expectedDevice.discoverySources = deviceTable_->item(row, 8)
         ? deviceTable_->item(row, 8)->text().split(QStringLiteral(", "), Qt::SkipEmptyParts)
