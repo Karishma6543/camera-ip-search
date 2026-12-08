@@ -10,8 +10,8 @@ An adapter translates one discovery or management protocol into the application'
 Current C++ boundary:
 - DeviceAdapter defines adapter identity, display name, device matching, verified read operations, explicitly implemented write operations and typed operation support.
 - AdapterRegistry::registerAdapter() accepts owned adapters at application composition time. IDs must be non-empty and unique (case-insensitive); null and duplicate registrations are rejected.
-- AdapterRegistry::adapterFor() returns the first registered adapter that claims the device. Register narrow, model-specific adapters before broad fallback adapters when precedence matters.
-- The built-in ONVIF adapter only matches an HTTP(S) device-service endpoint whose host matches the discovered device IP and whose discovery evidence identifies ONVIF.
+- AdapterRegistry::adapterFor() selects the matching adapter with the highest explicit matchPriority. Equal highest priorities are rejected as ambiguous; registration order is never a tie-breaker. The generic ONVIF adapter uses priority 10.
+- The built-in ONVIF adapter only matches an HTTP(S) device-service endpoint whose host matches the discovered device IP and whose discovery evidence identifies ONVIF. Discovery sends both the typed NetworkVideoTransmitter probe and an untyped WS-Discovery compatibility probe, because some cameras omit or misreport the advertised type. Both requests use unique MessageIDs; responses still undergo endpoint and identity validation.
 
 The registry is an extension point, not a plugin loader. Dynamic third-party loading, SDK isolation and vendor-specific transports are not implemented by this change.
 
