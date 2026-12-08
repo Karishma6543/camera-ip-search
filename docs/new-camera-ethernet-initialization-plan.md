@@ -13,8 +13,8 @@ The application must not claim universal activation support merely because a cam
 
 The user-facing contract is browser-like: selecting a discovered camera and pressing **Initialize** must take the user into that camera's own setup experience inside Oxita, without requiring the user to choose a manufacturer or model.
 
-- [x] Add a single **Initialize / open camera setup** action to the selected-device action panel. (Live-row shortcut remains pending.)
-- [ ] Complete safe, bounded HTTP/HTTPS endpoint validation. Current slice uses the selected camera address and observed TCP ports 443/8443/8080 to choose an initial scheme; it does not yet prove that the open port serves HTTP.
+- [x] Add a single **Initialize device** action to the selected-device action panel and discovery toolbar. The toolbar action enables only after a live discovered/manual candidate is selected; it is not available for stale saved-inventory records.
+- [ ] Complete safe, bounded HTTP/HTTPS endpoint validation. Current slice uses the selected camera address and observed TCP ports 443/8443/8080/8000 to choose an initial scheme; it does not yet prove that the open port serves HTTP.
 - [x] Prefer HTTPS when a TCP scan observed port 443 or 8443 and provide an explicit HTTP/HTTPS switch; TLS certificate validation is not bypassed. Actual HTTPS endpoint validation remains pending.
 - [x] Embed the camera's web UI in an in-app browser surface with navigation, back/forward, reload, loading/error states, visible/editable camera address and custom port (same host only).
 - [x] Keep the user inside the Oxita workflow; the Initialize action opens the in-app browser rather than silently launching an external browser.
@@ -23,7 +23,7 @@ The user-facing contract is browser-like: selecting a discovered camera and pres
 - [ ] Detect each browser limitation automatically. The load-failure state now explicitly explains that ActiveX/NPAPI and legacy IE components are unsupported; TLS certificate errors are surfaced and rejected. Unsupported cipher/mixed-content diagnostics and model-specific plugin detection remain pending.
 - [x] Do not inject scripts, bypass login, defeat certificate checks, or automate password creation through undocumented page internals.
 - [ ] Provide a guided fallback when no web UI is reachable: standard protocol adapter, authorized vendor adapter, or a clear unsupported/manual recovery state.
-- [ ] Complete **Verify camera**: current flow starts fresh discovery and matches the selected camera only by MAC, serial-plus-manufacturer or ONVIF endpoint. Explicit reachability checks, network/device read-back and activation-state verification remain pending.
+- [ ] Complete **Verify camera**: current flow starts fresh discovery and matches the selected camera only by MAC, serial-plus-manufacturer or ONVIF endpoint. Hardware ID and firmware are now captured in the pending verification snapshot, but do not yet independently prove identity. Explicit reachability checks, network/device read-back and activation-state verification remain pending.
 - [ ] Complete address-change recovery: strong identity matching can recognize the same camera at a new address when discovery reports it, but guided reconnection when the new address is unreachable or on another subnet remains pending.
 - [ ] Keep browser-page success separate from verified device initialization; only mark Initialized/Ready after supported evidence confirms it.
 - [x] Select Qt WebEngine as the embedded browser implementation; add the module to build and release CI. (Runtime packaging/security/license/binary-size validation remains pending.)
