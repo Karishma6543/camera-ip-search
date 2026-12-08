@@ -50,15 +50,10 @@ bool hasSource(const DeviceRecord &device, const QString &source)
 
 QVector<OperationCompatibility::Entry> OperationCompatibility::evaluate(const DeviceRecord &device)
 {
-    const AdapterRegistry registry;
-    return evaluate(device, registry.adapterFor(device));
-}
-
-QVector<OperationCompatibility::Entry> OperationCompatibility::evaluate(
-    const DeviceRecord &device, const DeviceAdapter *adapter)
-{
     QVector<Entry> entries;
     entries.reserve(static_cast<qsizetype>(definitions.size()));
+    const AdapterRegistry registry;
+    const DeviceAdapter *adapter = registry.adapterFor(device);
     const bool adapterAvailable = adapter != nullptr;
 
     for (const OperationDefinition &definition : definitions) {
