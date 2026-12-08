@@ -39,7 +39,7 @@ Discovery paths must be independently switchable and report their source. Duplic
 ONVIF WS-Discovery is a separate mechanism from the project's proprietary UDP discovery:
 - WS-Discovery multicast address: `239.255.255.250`
 - UDP port: `3702`
-- Probe/ProbeMatch messages use the ONVIF/WS-Discovery SOAP XML model.
+- Probe/ProbeMatch messages use the ONVIF/WS-Discovery SOAP XML model. Oxita sends both the typed `NetworkVideoTransmitter` probe and an untyped compatibility probe with separate MessageIDs, to improve discovery of devices that omit or misreport advertised types.
 - Discovery should extract endpoint reference, scopes, XAddrs and advertised types where available.
 - Follow-up device information and capability calls require the appropriate ONVIF service endpoint and user authentication.
 
@@ -136,7 +136,7 @@ Record exact model, hardware revision, firmware version, network topology, adapt
 ## 10. Definition of done for universal discovery
 
 The discovery milestone is complete only when:
-1. ONVIF WS-Discovery works on supported Windows, macOS and Linux builds.
+1. Typed and untyped ONVIF WS-Discovery probes work on supported Windows, macOS and Linux builds, with safe response parsing and duplicate merging.
 2. The project's Contract B probe works against the matching project firmware.
 3. The fallback scanner is opt-in, bounded, cancellable and clearly labels candidates.
 4. Multiple discovery paths merge duplicate observations without losing provenance.
