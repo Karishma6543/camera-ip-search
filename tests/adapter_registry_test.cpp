@@ -2,6 +2,7 @@
 #include "adapters/onvif_adapter.h"
 
 #include <memory>
+#include <utility>
 
 #include <QtTest>
 
