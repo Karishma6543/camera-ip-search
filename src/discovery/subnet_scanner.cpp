@@ -86,6 +86,7 @@ bool SubnetScanner::start(const QNetworkInterface &interface,
     completedProbes_ = 0;
     totalProbes_ = 0;
 
+    selectedLocalAddress_ = entry.ip();
     const quint32 ip = entry.ip().toIPv4Address();
     const quint32 mask = prefixMask;
     const quint32 network = ip & mask;
@@ -186,6 +187,12 @@ void SubnetScanner::launchProbe(const QString &ip, quint16 port)
         completeProbe(socket, false);
     });
     timeout->start(kConnectTimeoutMs);
+    // Bind the source address before connecting so the OS cannot route a
+    // multi-NIC scan through a different adapter.
+    if (!socket->bind(selectedLocalAddress_)) {
+        completeProbe(socket, false);
+        return;
+    }
     socket->connectToHost(QHostAddress(ip), port);
 }
 

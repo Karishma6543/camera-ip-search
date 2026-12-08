@@ -5,10 +5,12 @@
 #include "core/device_classifier.h"
 #include "core/operation_compatibility.h"
 #include "core/inventory_backup.h"
+#include "app/ip_assignment_preflight.h"
 
 #include "discovery/discovery_service.h"
 #include "discovery/subnet_scanner.h"
 #include "discovery/reachability_checker.h"
+#include "discovery/ip_conflict_probe.h"
 #include "adapters/network_config_validator.h"
 
 #include <QAbstractItemView>
@@ -70,6 +72,9 @@
 #include <QPainterPath>
 #include <QRadialGradient>
 #include <QPaintEvent>
+#include <QThread>
+#include <QMetaObject>
+#include <QPointer>
 #include "oxita_theme.h"
 
 namespace {
@@ -91,6 +96,31 @@ QGroupBox *panel(const QString &title, QWidget *parent)
     auto *box = new QGroupBox(title, parent);
     box->setObjectName(QStringLiteral("actionPanel"));
     return box;
+}
+
+QString interfaceForConflictProbe(const QString &requestedName, const QString &targetText)
+{
+    const QString requested = requestedName.trimmed();
+    QHostAddress target;
+    if (!target.setAddress(targetText.trimmed()) ||
+        target.protocol() != QAbstractSocket::IPv4Protocol) return {};
+    QString match;
+    for (const QNetworkInterface &interface : QNetworkInterface::allInterfaces()) {
+        if (!requested.isEmpty() && interface.name() != requested) continue;
+        const auto flags = interface.flags();
+        if (!flags.testFlag(QNetworkInterface::IsUp) ||
+            !flags.testFlag(QNetworkInterface::IsRunning) ||
+            flags.testFlag(QNetworkInterface::IsLoopBack)) continue;
+        for (const QNetworkAddressEntry &entry : interface.addressEntries()) {
+            if (entry.ip().protocol() != QAbstractSocket::IPv4Protocol ||
+                entry.prefixLength() < 1 || entry.prefixLength() > 32 ||
+                !target.isInSubnet(entry.ip(), entry.prefixLength())) continue;
+            if (!requested.isEmpty()) return interface.name();
+            if (!match.isEmpty() && match != interface.name()) return {};
+            match = interface.name();
+        }
+    }
+    return match;
 }
 
 QString reservedIpv4Reason(const QString &candidate, const QTableWidget *table,
@@ -1822,9 +1852,56 @@ QWidget *MainWindow::makeMaintenanceTab(QWidget *parent)
                     .arg(device.ipAddress, address->text().trimmed()),
                 QMessageBox::Apply | QMessageBox::Cancel, QMessageBox::Cancel);
             if (answer != QMessageBox::Apply) return;
+            const QString requestedInterface = interfaceSelector_
+                ? interfaceSelector_->currentData().toString() : QString();
+            const QString proposedAddress = address->text().trimmed();
+            const QString proposedMask = mask->text().trimmed();
+            const QString proposedGateway = gateway->text().trimmed();
             dialog.accept();
             applyNetworkButton->setEnabled(false);
-            discovery_->applyStaticIpv4(device, address->text(), mask->text(), gateway->text());
+            updateStatus(tr("Checking %1 for an IP conflict on the selected network…").arg(proposedAddress));
+            QPointer<MainWindow> guard(this);
+            QPointer<QPushButton> guardedButton(applyNetworkButton);
+            QThread *probeThread = QThread::create([guard, guardedButton, device,
+                requestedInterface, proposedAddress, proposedMask, proposedGateway] {
+                const QString interfaceName = interfaceForConflictProbe(requestedInterface, proposedAddress);
+                const IpAssignmentTarget target{
+                    device.macAddress.isEmpty() ? device.ipAddress : device.macAddress,
+                    device.ipAddress, proposedAddress
+                };
+                const auto results = IpAssignmentPreflight::evaluate(
+                    {target}, {}, {}, [interfaceName](const QString &candidate) {
+                        if (interfaceName.isEmpty()) {
+                            return IpAddressProbeResult{IpAddressProbeState::Unknown,
+                                QObject::tr("No unambiguous attached interface contains the proposed address.")};
+                        }
+                        return IpConflictProbe::probe(candidate, interfaceName);
+                    });
+                const IpAssignmentPreflightResult preflight = results.isEmpty()
+                    ? IpAssignmentPreflightResult{} : results.first();
+                const bool clear = preflight.state == IpAssignmentPreflightState::Ready;
+                const IpAddressProbeResult probe{
+                    clear ? IpAddressProbeState::Clear : IpAddressProbeState::Unknown,
+                    preflight.message
+                };
+                if (!guard) return;
+                QMetaObject::invokeMethod(guard.data(), [guard, guardedButton, device,
+                    proposedAddress, proposedMask, proposedGateway, probe, clear] {
+                    if (!guard) return;
+                    if (!clear) {
+                        if (guardedButton) guardedButton->setEnabled(true);
+                        const QString reason = guard->tr("%1\n\nStatic IP changes are blocked unless the selected interface's live conflict probe explicitly reports clear.").arg(probe.evidence);
+                        guard->recordOperation(guard->tr("Static IPv4 preflight"), device.ipAddress,
+                                               guard->tr("Blocked"), reason);
+                        QMessageBox::warning(guard, guard->tr("IP address availability not verified"), reason);
+                        guard->updateStatus(reason);
+                        return;
+                    }
+                    guard->discovery_->applyStaticIpv4(device, proposedAddress, proposedMask, proposedGateway);
+                }, Qt::QueuedConnection);
+            });
+            connect(probeThread, &QThread::finished, probeThread, &QObject::deleteLater);
+            probeThread->start();
         });
         dialog.exec();
     });
@@ -2123,10 +2200,57 @@ void MainWindow::startNextBulkIpv4Configuration()
         bulkIpv4Queue_.clear();
         return;
     }
+    if (bulkIpv4PreflightRunning_) return;
+    bulkIpv4PreflightRunning_ = true;
     const BulkIpv4Target target = bulkIpv4Queue_.at(bulkIpv4Next_);
-    updateStatus(tr("Configuring camera %1 of %2 at %3…")
-        .arg(bulkIpv4Next_ + 1).arg(bulkIpv4Queue_.size()).arg(target.device.ipAddress));
-    discovery_->applyStaticIpv4(target.device, target.address, target.subnetMask, target.gateway);
+    const QString requestedInterface = interfaceSelector_
+        ? interfaceSelector_->currentData().toString() : QString();
+    updateStatus(tr("Checking %1 for an IP conflict before camera %2 of %3…")
+        .arg(target.address).arg(bulkIpv4Next_ + 1).arg(bulkIpv4Queue_.size()));
+    QPointer<MainWindow> guard(this);
+    QThread *probeThread = QThread::create([guard, target, requestedInterface] {
+        const QString interfaceName = interfaceForConflictProbe(requestedInterface, target.address);
+        const IpAssignmentTarget planned{
+            target.device.macAddress.isEmpty() ? target.device.ipAddress : target.device.macAddress,
+            target.device.ipAddress, target.address
+        };
+        const auto results = IpAssignmentPreflight::evaluate(
+            {planned}, {}, {}, [interfaceName](const QString &candidate) {
+                if (interfaceName.isEmpty()) {
+                    return IpAddressProbeResult{IpAddressProbeState::Unknown,
+                        QObject::tr("No unambiguous attached interface contains the proposed address.")};
+                }
+                return IpConflictProbe::probe(candidate, interfaceName);
+            });
+        const IpAssignmentPreflightResult preflight = results.isEmpty()
+            ? IpAssignmentPreflightResult{} : results.first();
+        const bool clear = preflight.state == IpAssignmentPreflightState::Ready;
+        const IpAddressProbeResult probe{
+            clear ? IpAddressProbeState::Clear : IpAddressProbeState::Unknown,
+            preflight.message
+        };
+        if (!guard) return;
+        QMetaObject::invokeMethod(guard, [guard, target, probe, clear] {
+            if (!guard) return;
+            guard->bulkIpv4PreflightRunning_ = false;
+            if (!guard->bulkIpv4Running_) return;
+            if (!clear) {
+                ++guard->bulkIpv4Failed_;
+                ++guard->bulkIpv4Next_;
+                const QString reason = guard->tr("Skipped %1: %2").arg(target.address, probe.evidence);
+                guard->recordOperation(guard->tr("Bulk static IPv4 preflight"), target.device.ipAddress,
+                                       guard->tr("Blocked"), reason);
+                guard->updateStatus(reason);
+                QTimer::singleShot(0, guard, &MainWindow::startNextBulkIpv4Configuration);
+                return;
+            }
+            guard->updateStatus(guard->tr("Configuring camera %1 of %2 at %3…")
+                .arg(guard->bulkIpv4Next_ + 1).arg(guard->bulkIpv4Queue_.size()).arg(target.device.ipAddress));
+            guard->discovery_->applyStaticIpv4(target.device, target.address, target.subnetMask, target.gateway);
+        }, Qt::QueuedConnection);
+    });
+    connect(probeThread, &QThread::finished, probeThread, &QObject::deleteLater);
+    probeThread->start();
 }
 int MainWindow::selectedDeviceRow() const
 {

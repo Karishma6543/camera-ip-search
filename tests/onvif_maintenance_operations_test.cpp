@@ -22,6 +22,22 @@ void OnvifMaintenanceOperationsTest::buildsDhcpEnableAndDisableRequests()
     QVERIFY(enabled.contains("InterfaceToken"));
     QVERIFY(enabled.contains("eth0"));
     QVERIFY(enabled.contains("<tt:DHCP>true</tt:DHCP>"));
+    QXmlStreamReader enabledReader(enabled);
+    QStringList enabledPath;
+    bool dhcpIsDirectChildOfIpv4 = false;
+    while (!enabledReader.atEnd()) {
+        enabledReader.readNext();
+        if (enabledReader.isStartElement()) {
+            enabledPath.append(enabledReader.name().toString());
+            if (enabledReader.name() == QStringLiteral("DHCP"))
+                dhcpIsDirectChildOfIpv4 = enabledPath.size() >= 2 && enabledPath.at(enabledPath.size() - 2) == QStringLiteral("IPv4");
+        } else if (enabledReader.isEndElement() && !enabledPath.isEmpty()) {
+            enabledPath.removeLast();
+        }
+    }
+    QVERIFY(!enabledReader.hasError());
+    QVERIFY(dhcpIsDirectChildOfIpv4);
+    QVERIFY(!enabled.contains("<tt:Config>"));
     const QByteArray disabled = OnvifMaintenanceOperations::buildSetDhcpRequest("eth0", false);
     QVERIFY(disabled.contains("<tt:DHCP>false</tt:DHCP>"));
 }
@@ -53,6 +69,11 @@ void OnvifMaintenanceOperationsTest::rejectsInvalidDnsConfiguration()
 {
     QVERIFY(OnvifMaintenanceOperations::buildSetDnsRequest(false, {}).isEmpty());
     QVERIFY(OnvifMaintenanceOperations::buildSetDnsRequest(false, {"999.1.1.1"}).isEmpty());
+    QVERIFY(OnvifMaintenanceOperations::buildSetDnsRequest(false, {"127.0.0.1"}).isEmpty());
+    QVERIFY(OnvifMaintenanceOperations::buildSetDnsRequest(false, {"224.0.0.1"}).isEmpty());
+    QVERIFY(OnvifMaintenanceOperations::buildSetDnsRequest(false, {"169.254.1.1"}).isEmpty());
+    QVERIFY(OnvifMaintenanceOperations::buildSetDnsRequest(false, {"240.0.0.1"}).isEmpty());
+    QVERIFY(OnvifMaintenanceOperations::buildSetDnsRequest(false, {"1.1.1.1", "1.1.1.1"}).isEmpty());
     QVERIFY(OnvifMaintenanceOperations::buildSetDnsRequest(false, {"1.1.1.1", "8.8.8.8", "9.9.9.9"}).isEmpty());
     QVERIFY(OnvifMaintenanceOperations::buildSetDnsRequest(true, {"1.1.1.1"}).isEmpty());
 }

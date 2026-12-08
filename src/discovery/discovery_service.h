@@ -18,6 +18,7 @@
 #include <QList>
 #include <QSet>
 #include <QPair>
+#include <functional>
 
 class DiscoveryService final : public QObject
 {
@@ -29,12 +30,12 @@ public:
     void cancel();
     bool isRunning() const;
     void refreshDeviceInfo(const DeviceRecord &device);
-    void factoryReset(const DeviceRecord &device, const QString &factoryDefaultType);
+    void factoryReset(const DeviceRecord &device, const QString &factoryDefaultType, bool identityVerified = false);
     void applyStaticIpv4(const DeviceRecord &device, const QString &address,
-                         const QString &subnetMask, const QString &gateway);
-    void configureDhcp(const DeviceRecord &device, bool enabled);
-    void configureDns(const DeviceRecord &device, bool fromDhcp, const QStringList &ipv4Servers);
-    void rebootDevice(const DeviceRecord &device);
+                         const QString &subnetMask, const QString &gateway, bool identityVerified = false);
+    void configureDhcp(const DeviceRecord &device, bool enabled, bool identityVerified = false);
+    void configureDns(const DeviceRecord &device, bool fromDhcp, const QStringList &ipv4Servers, bool identityVerified = false);
+    void rebootDevice(const DeviceRecord &device, bool identityVerified = false);
 
 signals:
     void deviceFound(const DeviceRecord &device);
@@ -66,6 +67,8 @@ private:
     void trackEnrichmentReply(QNetworkReply *reply);
     QNetworkReply *postOnvifRequest(const QNetworkRequest &request, const QByteArray &soap);
     bool requestWsseCredentials(const DeviceRecord &device, const QString &operation);
+    void verifyDeviceIdentity(const DeviceRecord &device,
+                              const std::function<void(bool, const QString &)> &callback);
     void requestOnvifDeviceInformation(const DeviceRecord &device);
     void handleOnvifDeviceInformation(QNetworkReply *reply, const QString &deviceKey);
     void requestOnvifCapabilities(const DeviceRecord &device);

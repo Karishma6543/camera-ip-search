@@ -3,6 +3,7 @@
 #include <QHostAddress>
 #include <QXmlStreamWriter>
 #include <QAbstractSocket>
+#include <QSet>
 #include <functional>
 
 namespace {
@@ -16,8 +17,16 @@ bool validToken(const QString &token)
 bool validIpv4(const QString &value)
 {
     QHostAddress address;
-    return address.setAddress(value.trimmed()) &&
-           address.protocol() == QAbstractSocket::IPv4Protocol;
+    if (!address.setAddress(value.trimmed()) ||
+        address.protocol() != QAbstractSocket::IPv4Protocol ||
+        address.isNull() || address.isLoopback() || address.isMulticast())
+        return false;
+    const quint32 ipv4 = address.toIPv4Address();
+    const quint8 firstOctet = static_cast<quint8>((ipv4 >> 24) & 0xffU);
+    const quint8 secondOctet = static_cast<quint8>((ipv4 >> 16) & 0xffU);
+    return ipv4 != 0U && ipv4 != 0xffffffffU &&
+           firstOctet != 0U && firstOctet < 240U &&
+           !(firstOctet == 169U && secondOctet == 254U);
 }
 
 QByteArray envelope(const std::function<void(QXmlStreamWriter &)> &writeBody)
@@ -49,9 +58,9 @@ QByteArray OnvifMaintenanceOperations::buildSetDhcpRequest(const QString &interf
         xml.writeStartElement(QStringLiteral("tds:NetworkInterface"));
         xml.writeStartElement(QStringLiteral("tt:IPv4"));
         xml.writeTextElement(QStringLiteral("tt:Enabled"), QStringLiteral("true"));
-        xml.writeStartElement(QStringLiteral("tt:Config"));
+        // ONVIF SetNetworkInterfaces uses IPv4NetworkInterfaceSetConfiguration:
+        // DHCP is a direct child of IPv4 (the Config wrapper is response-only).
         xml.writeTextElement(QStringLiteral("tt:DHCP"), enabled ? QStringLiteral("true") : QStringLiteral("false"));
-        xml.writeEndElement();
         xml.writeEndElement();
         xml.writeEndElement();
     });
@@ -64,8 +73,13 @@ QByteArray OnvifMaintenanceOperations::buildSetDnsRequest(bool fromDhcp,
         if (!ipv4Servers.isEmpty()) return {};
     } else {
         if (ipv4Servers.isEmpty() || ipv4Servers.size() > 2) return {};
-        for (const QString &server : ipv4Servers)
+        QSet<QString> uniqueServers;
+        for (const QString &server : ipv4Servers) {
             if (!validIpv4(server)) return {};
+            const QString normalized = QHostAddress(server.trimmed()).toString();
+            if (uniqueServers.contains(normalized)) return {};
+            uniqueServers.insert(normalized);
+        }
     }
     return envelope([&](QXmlStreamWriter &xml) {
         xml.writeStartElement(QStringLiteral("tds:SetDNS"));

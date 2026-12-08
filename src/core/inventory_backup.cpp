@@ -56,6 +56,60 @@ bool InventoryBackup::validate(const QString &databasePath, QString *error)
             setError(error, QStringLiteral("Could not open the backup read-only: %1").arg(check.lastError().text()));
         } else {
             valid = runQuickCheck(check, error);
+            if (valid) {
+                QSqlQuery version(check);
+                if (!version.exec(QStringLiteral("PRAGMA user_version")) || !version.next()) {
+                    setError(error, QStringLiteral("Backup schema version could not be read."));
+                    valid = false;
+                } else if (version.value(0).toInt() < 0 || version.value(0).toInt() > 2) {
+                    setError(error, QStringLiteral("Backup schema version is not supported by this application."));
+                    valid = false;
+                }
+            }
+            if (valid) {
+                const QList<QPair<QString, QStringList>> requiredTables = {
+                    {QStringLiteral("devices"), {
+                        QStringLiteral("device_key"), QStringLiteral("ip"), QStringLiteral("mac"),
+                        QStringLiteral("manufacturer"), QStringLiteral("model"), QStringLiteral("firmware"),
+                        QStringLiteral("serial"), QStringLiteral("hardware"), QStringLiteral("activation"),
+                        QStringLiteral("source"), QStringLiteral("is_candidate"), QStringLiteral("last_seen"),
+                        QStringLiteral("created_at"), QStringLiteral("user_label"),
+                        QStringLiteral("reachability_status"), QStringLiteral("reachability_checked_at"),
+                        QStringLiteral("last_successful_response_at"), QStringLiteral("interface_name"),
+                        QStringLiteral("onvif_endpoint"), QStringLiteral("device_service_url"),
+                        QStringLiteral("network_summary"), QStringLiteral("capabilities"),
+                        QStringLiteral("open_ports"), QStringLiteral("network_interface_token"),
+                        QStringLiteral("ipv4_address"), QStringLiteral("ipv4_subnet_mask"),
+                        QStringLiteral("ipv4_gateway"), QStringLiteral("ipv4_dns_server"),
+                        QStringLiteral("ipv4_dhcp_enabled"), QStringLiteral("ipv4_config_known")
+                    }},
+                    {QStringLiteral("operation_history"), {
+                        QStringLiteral("id"), QStringLiteral("occurred_at"),
+                        QStringLiteral("operation"), QStringLiteral("target"),
+                        QStringLiteral("outcome"), QStringLiteral("details")
+                    }}
+                };
+                for (const auto &table : requiredTables) {
+                    QSqlQuery columns(check);
+                    if (!columns.exec(QStringLiteral("PRAGMA table_info(%1)").arg(table.first))) {
+                        setError(error, QStringLiteral("Could not inspect backup table %1: %2")
+                            .arg(table.first, columns.lastError().text()));
+                        valid = false;
+                        break;
+                    }
+                    QStringList actual;
+                    while (columns.next()) actual << columns.value(1).toString();
+                    for (const QString &required : table.second) {
+                        if (!actual.contains(required)) {
+                            setError(error, QStringLiteral("Backup table %1 is missing required column %2.")
+                                .arg(table.first, required));
+                            valid = false;
+                            break;
+                        }
+                    }
+                    if (!valid) break;
+                }
+            }
             check.close();
         }
     }

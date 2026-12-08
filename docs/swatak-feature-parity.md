@@ -1,5 +1,7 @@
 # Swatak Device Manager feature parity baseline
 
+> Historical competitive-reference document only. The rows below describe observed reference-product controls and a desired roadmap, not features currently implemented in Oxita Camera IP Search. Current shipped capabilities and limitations are tracked in [cross-platform feature parity](cross-platform-feature-parity.md).
+
 ## Source and confidence
 
 This baseline is derived from the three-page screenshot document supplied for this project (Doc2.docx, pages 1–3). It records only visible controls and information. It is not an official Swatak manual and does not establish the protocol, exact behavior, complete feature set or model compatibility.

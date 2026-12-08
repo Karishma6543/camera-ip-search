@@ -30,8 +30,22 @@ static bool createInventory(QSqlDatabase &database, const QString &path, const Q
     database.setDatabaseName(path);
     if (!database.open()) return false;
     QSqlQuery query(database);
-    return query.exec(QStringLiteral("CREATE TABLE devices (name TEXT NOT NULL)")) &&
-           query.exec(QStringLiteral("INSERT INTO devices VALUES ('%1')").arg(value));
+    const QString devicesSchema = QStringLiteral(
+        "CREATE TABLE devices (device_key TEXT PRIMARY KEY, ip TEXT, mac TEXT, manufacturer TEXT, model TEXT, "
+        "firmware TEXT, serial TEXT, hardware TEXT, activation TEXT, source TEXT, is_candidate INTEGER, "
+        "last_seen TEXT, created_at TEXT, user_label TEXT, reachability_status TEXT, "
+        "reachability_checked_at TEXT, last_successful_response_at TEXT, interface_name TEXT, "
+        "onvif_endpoint TEXT, device_service_url TEXT, network_summary TEXT, capabilities TEXT, "
+        "open_ports TEXT, network_interface_token TEXT, ipv4_address TEXT, ipv4_subnet_mask TEXT, "
+        "ipv4_gateway TEXT, ipv4_dns_server TEXT, ipv4_dhcp_enabled INTEGER, ipv4_config_known INTEGER, "
+        "name TEXT NOT NULL)");
+    if (!query.exec(devicesSchema) ||
+        !query.exec(QStringLiteral("CREATE TABLE operation_history (id INTEGER PRIMARY KEY AUTOINCREMENT, "
+            "occurred_at TEXT NOT NULL, operation TEXT NOT NULL, target TEXT NOT NULL, "
+            "outcome TEXT NOT NULL, details TEXT NOT NULL)")) ||
+        !query.exec(QStringLiteral("INSERT INTO devices (name) VALUES ('%1')").arg(value)))
+        return false;
+    return true;
 }
 
 void InventoryBackupTest::createsAndValidatesConsistentBackup()
@@ -108,7 +122,7 @@ void InventoryBackupTest::sqliteFullFailureDoesNotCorruptExistingRows()
     QSqlQuery limit(database);
     QVERIFY(limit.exec(QStringLiteral("PRAGMA max_page_count=2")));
     QSqlQuery insert(database);
-    insert.prepare(QStringLiteral("INSERT INTO devices VALUES (:name)"));
+    insert.prepare(QStringLiteral("INSERT INTO devices (name) VALUES (:name)"));
     insert.bindValue(QStringLiteral(":name"), QString(256 * 1024, QLatin1Char('x')));
     QVERIFY2(!insert.exec(), "The constrained SQLite database should report SQLITE_FULL.");
     QVERIFY(insert.lastError().text().contains(QStringLiteral("full"), Qt::CaseInsensitive));

@@ -27,7 +27,7 @@ See:
 ~~~text
 src/
   adapters/       DeviceAdapter contract, registry, ONVIF adapter and IPv4 validation
-  app/            Batch-operation and IP-assignment preflight/runner foundations
+  app/            Batch-operation and IP-assignment preflight and live conflict-probe integration
   core/           Device identity, diagnostics and logging
   discovery/      ONVIF/project discovery, enrichment, subnet scan, reachability,
                   IP conflict probing, assignment planning and protocol parsers

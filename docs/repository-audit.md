@@ -28,7 +28,7 @@ The fix now calls `deleteLater()` after closing each socket in both timeout and 
 - Corrected the UI guide's duplicate "Operation Operation History" label.
 - Corrected the UI guide's feature list: DHCP, DNS and reboot are implemented ONVIF operations; factory-reset request code is present but its UI action remains disabled pending hardware evidence.
 - Corrected development and architecture descriptions that incorrectly listed reboot as unavailable.
-- Corrected the diagnostics log retention description to match source: approximately 5 MiB active log plus one rotated archive.
+- Corrected the diagnostics log retention description to match the active DiagnosticLog implementation: approximately 2 MiB per active log with up to three rotated archives.
 - Preserved the distinction between implementation, protocol/CI tests and physical-camera validation.
 
 ## Validation evidence and limitations

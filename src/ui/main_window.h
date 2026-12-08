@@ -86,6 +86,7 @@ private:
     int bulkIpv4Succeeded_{0};
     int bulkIpv4Failed_{0};
     bool bulkIpv4Running_{false};
+    bool bulkIpv4PreflightRunning_{false};
     QPushButton *addDeviceButton_{nullptr};
     QPushButton *openWebButton_{nullptr};
     QPushButton *refreshDeviceButton_{nullptr};
