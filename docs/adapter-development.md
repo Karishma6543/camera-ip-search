@@ -71,3 +71,8 @@ A timeout is not evidence that a device is unsupported. Preserve the distinction
 - Platform tests: Windows, macOS and Linux network-interface behavior and firewall permissions.
 
 Tests must not require real cameras for the normal CI pipeline. Hardware tests are a separate, explicitly labeled validation job.
+
+
+## Adapter matching priority
+
+The registry selects the matching adapter with the highest explicit `matchPriority`. The generic ONVIF adapter uses priority 10. A vendor/model adapter should use a higher priority only when it has positive, model-specific evidence (for example an exact manufacturer/model/firmware match and an authorized protocol implementation). If two matching adapters share the highest priority, resolution returns no adapter rather than depending on registration order. This prevents a generic ONVIF adapter from shadowing a future CP PLUS or Prama adapter and prevents ambiguous vendor matches from silently selecting the wrong protocol.
