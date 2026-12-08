@@ -10,6 +10,7 @@ private slots:
     void reportsDeviceResponseOnlyForObservedOperations();
     void reportsServiceInventoryOnlyAfterGetServicesResponse();
     void doesNotTreatAdvertisedMediaServiceAsImplementedStreaming();
+    void recognizesOnvifOperationsForCpPlusAndPramaWithoutBrandSpecificClaims();
 };
 
 void OperationCompatibilityTest::distinguishesApplicationImplementationFromDeviceEvidence()
@@ -62,5 +63,24 @@ void OperationCompatibilityTest::doesNotTreatAdvertisedMediaServiceAsImplemented
     QVERIFY(entries.at(9).evidence.contains(QStringLiteral("not implemented")));
     QCOMPARE(entries.at(4).status, OperationCompatibility::Status::AuthenticationNotVerified);
 }
+void OperationCompatibilityTest::recognizesOnvifOperationsForCpPlusAndPramaWithoutBrandSpecificClaims()
+{
+    for (const QString &manufacturer : {QStringLiteral("CP PLUS"), QStringLiteral("Prama")}) {
+        DeviceRecord device;
+        device.ipAddress = QStringLiteral("192.0.2.50");
+        device.manufacturer = manufacturer;
+        device.model = QStringLiteral("Test model");
+        device.deviceServiceUrl = QStringLiteral("http://192.0.2.50/onvif/device_service");
+        device.discoverySources << QStringLiteral("ONVIF WS-Discovery");
+        const auto entries = OperationCompatibility::evaluate(device);
+        QCOMPARE(entries.at(4).status, OperationCompatibility::Status::ServiceNotReported);
+        QCOMPARE(entries.at(5).status, OperationCompatibility::Status::ServiceNotReported);
+        QVERIFY(entries.at(4).evidence.contains(QStringLiteral("application has an implementation")));
+        // Manufacturer labels do not certify proprietary APIs or model-level support.
+        QVERIFY(!entries.at(4).evidence.contains(QStringLiteral("CP PLUS"), Qt::CaseInsensitive));
+        QVERIFY(!entries.at(4).evidence.contains(QStringLiteral("Prama"), Qt::CaseInsensitive));
+    }
+}
+
 QTEST_GUILESS_MAIN(OperationCompatibilityTest)
 #include "operation_compatibility_test.moc"

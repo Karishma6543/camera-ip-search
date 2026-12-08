@@ -22,6 +22,9 @@ qt_standard_project_setup()
 # for every test target, keeping CI resource usage predictable.
 set(CAMERA_CORE_SOURCES
     src/adapters/device_adapter.h
+    src/adapters/initialization_adapter.h
+    src/adapters/initialization_adapter_registry.h
+    src/adapters/initialization_adapter_registry.cpp
     src/adapters/onvif_adapter.h
     src/adapters/onvif_adapter.cpp
     src/adapters/adapter_registry.h
@@ -31,6 +34,8 @@ set(CAMERA_CORE_SOURCES
     src/app/ip_assignment_preflight.h
     src/app/ip_assignment_preflight.cpp
     src/core/device_record.h
+    src/core/onboarding_state.h
+    src/core/onboarding_state.cpp
     src/core/device_classifier.h
     src/core/device_classifier.cpp
     src/core/operation_compatibility.h
@@ -45,6 +50,8 @@ set(CAMERA_CORE_SOURCES
     src/firmware/firmware_package_validator.h
     src/firmware/firmware_package_validator.cpp
     src/discovery/discovery_service.h
+    src/discovery/onvif_probe_builder.h
+    src/discovery/onvif_probe_builder.cpp
     src/discovery/discovery_service.cpp
     src/discovery/discovery_parser.h
     src/discovery/discovery_parser.cpp
@@ -109,8 +116,11 @@ if(BUILD_TESTING)
     endfunction()
 
     add_camera_test(discovery-parser-tests tests/discovery_parser_test.cpp)
+    add_camera_test(onvif-probe-builder-tests tests/onvif_probe_builder_test.cpp)
     add_camera_test(ssdp-parser-tests tests/ssdp_parser_test.cpp)
     add_camera_test(adapter-registry-tests tests/adapter_registry_test.cpp)
+    add_camera_test(initialization-contract-tests tests/initialization_contract_test.cpp)
+    add_camera_test(initialization-adapter-registry-tests tests/initialization_adapter_registry_test.cpp)
     add_camera_test(onvif-network-config-tests tests/onvif_network_config_test.cpp)
     add_camera_test(onvif-network-write-integration-tests tests/onvif_network_write_integration_test.cpp)
     add_camera_test(onvif-maintenance-operations-tests tests/onvif_maintenance_operations_test.cpp)
@@ -120,6 +130,7 @@ if(BUILD_TESTING)
     add_camera_test(device-identity-tests tests/device_identity_test.cpp)
     add_camera_test(camera-browser-policy-tests tests/camera_browser_policy_test.cpp)
     add_camera_test(device-classifier-tests tests/device_classifier_test.cpp)
+    add_camera_test(onboarding-state-tests tests/onboarding_state_test.cpp)
     add_camera_test(operation-compatibility-tests tests/operation_compatibility_test.cpp)
     add_camera_test(inventory-backup-tests tests/inventory_backup_test.cpp)
     add_camera_test(onvif-dns-parser-tests tests/onvif_dns_parser_test.cpp)
