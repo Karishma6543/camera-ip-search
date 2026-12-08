@@ -20,7 +20,7 @@ This document is the cross-platform acceptance checklist for the desktop Qt appl
 | DNS manual / DHCP | Implemented | Implemented | Strict unicast validation and explicit FromDHCP read-back |
 | Reboot | Implemented | Implemented | Fresh identity check; accepted request is not proof reboot completed |
 | Factory reset | Disabled pending model validation | Disabled pending model validation | Intentionally unavailable until exact model/firmware acceptance tests |
-| Camera web interface / initialization | Embedded Qt browser with post-setup identity rediscovery | External system browser with post-setup strong-identity rediscovery | Same setup/verification workflow; mobile delegates browsing to the OS and does not bypass invalid TLS certificates |
+| Camera web interface / initialization | Embedded Qt browser; Initialize device available in selected-device details and discovery toolbar; post-setup identity rediscovery | Guided system-browser setup from any discovered device; post-setup strong-identity rediscovery | Same setup/verification workflow; browser launch is not proof of activation; mobile delegates browsing to the OS and does not bypass invalid TLS certificates |
 | Inventory backup / restore | Implemented | Implemented | SQLite integrity + schema validation; recovery snapshot before restore |
 | Operation history | Implemented | Implemented | Local, bounded history |
 | Diagnostic export | Implemented | Implemented | Review/redaction before sharing; IP addresses may remain sensitive |
