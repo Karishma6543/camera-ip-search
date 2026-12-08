@@ -18,7 +18,6 @@
 #include <QList>
 #include <QSet>
 #include <QPair>
-#include <memory>
 
 class DiscoveryService final : public QObject
 {
@@ -29,8 +28,6 @@ public:
     void start(const QString &interfaceName = QString());
     void cancel();
     bool isRunning() const;
-    bool registerDeviceAdapter(std::unique_ptr<DeviceAdapter> adapter);
-    const DeviceAdapter *adapterFor(const DeviceRecord &device) const;
     void refreshDeviceInfo(const DeviceRecord &device);
     void factoryReset(const DeviceRecord &device, const QString &factoryDefaultType);
     void applyStaticIpv4(const DeviceRecord &device, const QString &address,
