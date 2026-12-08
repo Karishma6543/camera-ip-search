@@ -23,6 +23,7 @@
 #include <QUrl>
 #include <QUuid>
 #include <algorithm>
+#include <utility>
 
 namespace {
 constexpr quint16 kProjectPort = 9988;
@@ -81,6 +82,16 @@ DiscoveryService::DiscoveryService(QObject *parent) : QObject(parent)
 }
 
 bool DiscoveryService::isRunning() const { return running_; }
+
+bool DiscoveryService::registerDeviceAdapter(std::unique_ptr<DeviceAdapter> adapter)
+{
+    return adapterRegistry_.registerAdapter(std::move(adapter));
+}
+
+const DeviceAdapter *DiscoveryService::adapterFor(const DeviceRecord &device) const
+{
+    return adapterRegistry_.adapterFor(device);
+}
 
 void DiscoveryService::refreshDeviceInfo(const DeviceRecord &device)
 {
