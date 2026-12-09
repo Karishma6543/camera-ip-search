@@ -8,6 +8,7 @@
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QNetworkRequest>
+#include <QNetworkProxy>
 #include <QTimer>
 
 #include <algorithm>
@@ -21,6 +22,7 @@ struct ProbeTarget {
 QHash<QString, int> probeBatch(const QList<QUrl> &urls, bool useHead)
 {
     QNetworkAccessManager manager;
+    manager.setProxy(QNetworkProxy::NoProxy);
     QEventLoop loop;
     QTimer timeout;
     timeout.setSingleShot(true);
