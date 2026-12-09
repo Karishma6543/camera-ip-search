@@ -113,7 +113,8 @@ std::optional<CameraWebEndpoint> CameraWebEndpointDetector::detect(
     if (!address.setAddress(host.trimmed()) ||
         address.protocol() != QAbstractSocket::IPv4Protocol ||
         address.isLoopback() || address.isMulticast() ||
-        address.isNull() || address == QHostAddress::Broadcast)
+        address.isNull() || address == QHostAddress::AnyIPv4 ||
+        address == QHostAddress::Broadcast)
         return std::nullopt;
 
     const auto targets = buildTargets(address.toString(), observedPorts);
