@@ -16,7 +16,6 @@ namespace {
 struct ProbeTarget {
     QUrl url;
     int port{0};
-    bool observed{false};
 };
 
 QHash<QString, int> probeBatch(const QList<QUrl> &urls, bool useHead)
@@ -63,45 +62,38 @@ QHash<QString, int> probeBatch(const QList<QUrl> &urls, bool useHead)
     return statuses;
 }
 
-int probeOne(const QUrl &url)
-{
-    const auto head = probeBatch({url}, true);
-    const int status = head.value(url.toString(QUrl::FullyEncoded), 0);
-    if (status != 405 && status != 501) return status;
-    const auto get = probeBatch({url}, false);
-    return get.value(url.toString(QUrl::FullyEncoded), 0);
-}
-
 QList<ProbeTarget> buildTargets(const QString &host, const QStringList &observedPorts)
 {
-    static const QList<int> commonPorts{443, 8443, 80, 8080, 8000, 8899, 8888, 81, 82};
-    QSet<int> observed;
+    QList<int> securePorts{443, 8443};
+    QList<int> plainPorts{80, 8080, 8000, 8899, 8888, 81, 82};
+    QList<int> extras;
     for (const QString &value : observedPorts) {
         bool ok = false;
         const int port = value.trimmed().toInt(&ok);
-        if (ok && port >= 1 && port <= 65535) observed.insert(port);
+        if (ok && port >= 1 && port <= 65535 && !extras.contains(port))
+            extras.push_back(port);
     }
-
-    QSet<int> allPorts = observed;
-    for (const int port : commonPorts) allPorts.insert(port);
+    std::sort(extras.begin(), extras.end());
+    for (const int port : extras) {
+        if (!securePorts.contains(port)) securePorts.push_back(port);
+        if (!plainPorts.contains(port)) plainPorts.push_back(port);
+    }
 
     QList<ProbeTarget> targets;
-    for (const int port : allPorts) {
-        const bool secure = port == 443 || port == 8443;
+    for (const int port : securePorts) {
         QUrl url;
-        url.setScheme(secure ? QStringLiteral("https") : QStringLiteral("http"));
+        url.setScheme(QStringLiteral("https"));
         url.setHost(host);
-        if (port != (secure ? 443 : 80)) url.setPort(port);
-        targets.push_back({url, port, observed.contains(port)});
+        if (port != 443) url.setPort(port);
+        targets.push_back({url, port});
     }
-
-    std::sort(targets.begin(), targets.end(), [](const ProbeTarget &a, const ProbeTarget &b) {
-        const bool aSecure = a.port == 443 || a.port == 8443;
-        const bool bSecure = b.port == 443 || b.port == 8443;
-        if (aSecure != bSecure) return aSecure;
-        if (a.observed != b.observed) return a.observed;
-        return a.port < b.port;
-    });
+    for (const int port : plainPorts) {
+        QUrl url;
+        url.setScheme(QStringLiteral("http"));
+        url.setHost(host);
+        if (port != 80) url.setPort(port);
+        targets.push_back({url, port});
+    }
     return targets;
 }
 }
