@@ -194,8 +194,8 @@ void MainWindowSmokeTest::exposesAllWorkspacesAndAutomationControls()
     QVERIFY(window.findChild<QPushButton *>(QStringLiteral("reachabilityButton")));
     QVERIFY(window.findChild<QPushButton *>(QStringLiteral("subnetScanButton")));
     QVERIFY(window.findChild<QPushButton *>(QStringLiteral("discoverButton")));
-    QVERIFY(window.findChild<QPushButton *>(QStringLiteral("backupInventoryButton")));
-    QVERIFY(window.findChild<QPushButton *>(QStringLiteral("restoreInventoryButton")));
+    QVERIFY(!window.findChild<QPushButton *>(QStringLiteral("backupInventoryButton")));
+    QVERIFY(!window.findChild<QPushButton *>(QStringLiteral("restoreInventoryButton")));
     QVERIFY(window.findChild<QPushButton *>(QStringLiteral("factoryResetCameraButton")));
     QVERIFY(window.findChild<QPushButton *>(QStringLiteral("bulkIpv4ConfigureButton")));
     QVERIFY(window.findChild<QPushButton *>(QStringLiteral("applyStaticIpv4Button")));
