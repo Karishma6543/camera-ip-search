@@ -3215,7 +3215,7 @@ void MainWindow::openSelectedWebInterface()
     const QUrl url = selectedCameraWebUrl();
     if (!url.isValid()) {
         QMessageBox::warning(this, tr("Invalid address"),
-                             tr("The selected device does not have a valid HTTP or HTTPS address."));
+                             tr("No validated HTTP(S) setup endpoint responded on the selected device's observed or common web ports. The device may still support ONVIF or another documented configuration protocol."));
         return;
     }
 
