@@ -21,8 +21,6 @@
 #include <QTableWidget>
 #include <QNetworkInterface>
 #include <QNetworkAddressEntry>
-#include <QSqlDatabase>
-#include <QSqlQuery>
 #include <QScrollArea>
 #include <QHeaderView>
 #include <QProgressBar>
@@ -40,19 +38,15 @@ class MainWindowSmokeTest final : public QObject
     Q_OBJECT
 private slots:
     void startupShowsOperationHistory();
-    void inventorySchemaDoesNotPersistCameraCredentials();
+    void noInventoryDatabaseIsCreated();
     void officialOxitaLogoIsBundledAndDisplayed();
     void exposesAllWorkspacesAndAutomationControls();
     void inventoryStartsWithGuidanceAndCompactColumns();
     void initializeActionUsesEmbeddedCameraSetupWorkflow();
     void networkInterfaceHotplugMonitorIsEnabled();
-    void manualEntriesAreSavedOutsideLiveResults();
+    void manualCandidatesAreSessionOnly();
     void exportsInventoryAsUtf8CsvWithEscapedFields();
-    void savedInventoryIsIsolatedAndRetentionWorks();
     void discoveryServiceStartsAndCancelsOnSelectedPhysicalInterface();
-    void leavesCorruptInventoryDatabaseUntouched();
-    void migratesLegacyInventorySchema();
-    void rollsBackFailedInventoryMigration();
     void rejectsOversizedOnvifResponseDuringReceive();
     void discoveryServiceEnrichesDeviceFromLocalOnvifPeer();
     void discoveryServiceIgnoresUnrelatedSoapResponse();
@@ -115,54 +109,29 @@ void MainWindowSmokeTest::startupShowsOperationHistory()
     const auto tabs = window.findChild<QTabBar *>(QStringLiteral("workspaceTabs"));
     QVERIFY(tabs);
     bool historyFound = false;
-    for (int index = 0; index < tabs->count(); ++index) {
-        if (tabs->tabText(index) == QStringLiteral("Operation History")) {
-            historyFound = true;
-            break;
-        }
-    }
-    QVERIFY2(historyFound, "The operation-history workspace must be present at startup.");
-    const QSqlDatabase database = QSqlDatabase::database(QStringLiteral("camera_inventory"), false);
-    QVERIFY2(database.isValid() && database.isOpen(), "The local inventory database should open in test mode.");
-    QSqlQuery query(database);
-    query.prepare(QStringLiteral("SELECT name FROM sqlite_master WHERE type=:type AND name=:name"));
-    query.bindValue(":type", QStringLiteral("table"));
-    query.bindValue(":name", QStringLiteral("operation_history"));
-    QVERIFY(query.exec());
-    QVERIFY(query.next());
-
-    QSqlQuery version(database);
-    QVERIFY(version.exec(QStringLiteral("PRAGMA user_version")));
-    QVERIFY(version.next());
-    QCOMPARE(version.value(0).toInt(), 2);
+    for (int index = 0; index < tabs->count(); ++index)
+        historyFound |= tabs->tabText(index) == QStringLiteral("Operation History");
+    QVERIFY(historyFound);
+    const QString appData = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+    QVERIFY2(!QFileInfo::exists(appData + QStringLiteral("/inventory.sqlite")),
+             "Launching the desktop app must not create an inventory database.");
+    const auto *results = window.findChild<QTabWidget *>(QStringLiteral("deviceResultTabs"));
+    QVERIFY(results);
+    QCOMPARE(results->count(), 1);
+    QCOMPARE(results->tabText(0), QStringLiteral("Live Scan Results"));
 }
 
 
 
-void MainWindowSmokeTest::inventorySchemaDoesNotPersistCameraCredentials()
+void MainWindowSmokeTest::noInventoryDatabaseIsCreated()
 {
     QStandardPaths::setTestModeEnabled(true);
     MainWindow window;
-    const QSqlDatabase database = QSqlDatabase::database(QStringLiteral("camera_inventory"), false);
-    QVERIFY(database.isValid() && database.isOpen());
-
-    const QStringList tables{QStringLiteral("devices"), QStringLiteral("operation_history")};
-    const QStringList forbiddenFragments{
-        QStringLiteral("username"), QStringLiteral("password"),
-        QStringLiteral("credential"), QStringLiteral("secret"),
-        QStringLiteral("authorization")
-    };
-    for (const QString &table : tables) {
-        QSqlQuery columns(database);
-        QVERIFY(columns.exec(QStringLiteral("PRAGMA table_info(%1)").arg(table)));
-        while (columns.next()) {
-            const QString column = columns.value(1).toString().toLower();
-            for (const QString &fragment : forbiddenFragments)
-                QVERIFY2(!column.contains(fragment),
-                         qPrintable(QStringLiteral("Sensitive credential column found: %1.%2")
-                                        .arg(table, column)));
-        }
-    }
+    const QString appData = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+    QVERIFY(!QFileInfo::exists(appData + QStringLiteral("/inventory.sqlite")));
+    QVERIFY(!window.findChild<QTableWidget *>(QStringLiteral("savedInventoryTable")));
+    QVERIFY(!window.findChild<QPushButton *>(QStringLiteral("backupInventoryButton")));
+    QVERIFY(!window.findChild<QPushButton *>(QStringLiteral("restoreInventoryButton")));
 }
 
 void MainWindowSmokeTest::exposesAllWorkspacesAndAutomationControls()
@@ -265,16 +234,15 @@ void MainWindowSmokeTest::inventoryStartsWithGuidanceAndCompactColumns()
     QVERIFY(window.styleSheet().contains(QStringLiteral("#C62836")));
 }
 
-void MainWindowSmokeTest::manualEntriesAreSavedOutsideLiveResults()
+void MainWindowSmokeTest::manualCandidatesAreSessionOnly()
 {
     QStandardPaths::setTestModeEnabled(true);
     const QString appData = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
     QVERIFY(QDir(appData).removeRecursively() || !QFileInfo::exists(appData));
     MainWindow window;
     auto *live = window.findChild<QTableWidget *>(QStringLiteral("deviceTable"));
-    auto *saved = window.findChild<QTableWidget *>(QStringLiteral("savedInventoryTable"));
     auto *addButton = window.findChild<QPushButton *>(QStringLiteral("addDeviceButton"));
-    QVERIFY(live && saved && addButton);
+    QVERIFY(live && addButton);
     QTimer::singleShot(0, &window, [&window] {
         auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
         QVERIFY(dialog);
@@ -287,20 +255,10 @@ void MainWindowSmokeTest::manualEntriesAreSavedOutsideLiveResults()
         QTest::mouseClick(save, Qt::LeftButton);
     });
     QTest::mouseClick(addButton, Qt::LeftButton);
-    QCOMPARE(live->rowCount(), 0);
-    QCOMPARE(saved->rowCount(), 1);
-    QCOMPARE(saved->item(0, 0)->text(), QStringLiteral("192.168.10.25"));
-    QCOMPARE(saved->item(0, 1)->text(), QStringLiteral("Front entrance"));
-    QCOMPARE(saved->item(0, 5)->text(), QStringLiteral("Not observed"));
-    QCOMPARE(saved->item(0, 6)->text(), QStringLiteral("Not verified"));
-    const QSqlDatabase database = QSqlDatabase::database(QStringLiteral("camera_inventory"), false);
-    QVERIFY(database.isValid() && database.isOpen());
-    QSqlQuery persisted(database);
-    persisted.prepare(QStringLiteral("SELECT user_label FROM devices WHERE ip=:ip"));
-    persisted.bindValue(QStringLiteral(":ip"), QStringLiteral("192.168.10.25"));
-    QVERIFY(persisted.exec());
-    QVERIFY(persisted.next());
-    QCOMPARE(persisted.value(0).toString(), QStringLiteral("Front entrance"));
+    QCOMPARE(live->rowCount(), 1);
+    QCOMPARE(live->item(0, 1)->text(), QStringLiteral("192.168.10.25"));
+    QCOMPARE(live->item(0, 2)->text(), QStringLiteral("Front entrance"));
+    QVERIFY(!QFileInfo::exists(appData + QStringLiteral("/inventory.sqlite")));
 }
 
 void MainWindowSmokeTest::exportsInventoryAsUtf8CsvWithEscapedFields()
@@ -352,76 +310,7 @@ void MainWindowSmokeTest::exportsInventoryAsUtf8CsvWithEscapedFields()
     QVERIFY(contents.contains(QByteArrayLiteral("\"IP ADDRESS\"")));
 }
 
-void MainWindowSmokeTest::savedInventoryIsIsolatedAndRetentionWorks()
-{
-    QStandardPaths::setTestModeEnabled(true);
-    const QString appData = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
-    QVERIFY(QDir(appData).removeRecursively() || !QFileInfo::exists(appData));
-    QVERIFY(QDir().mkpath(appData));
-    const QString databasePath = appData + QStringLiteral("/inventory.sqlite");
-    {
-        QSqlDatabase seed = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), QStringLiteral("filter_seed"));
-        seed.setDatabaseName(databasePath);
-        QVERIFY(seed.open());
-        QSqlQuery create(seed);
-        QVERIFY(create.exec(QStringLiteral(
-            "CREATE TABLE devices (device_key TEXT PRIMARY KEY, ip TEXT, mac TEXT, manufacturer TEXT, "
-            "model TEXT, firmware TEXT, serial TEXT, hardware TEXT, activation TEXT, source TEXT, "
-            "is_candidate INTEGER, last_seen TEXT)")));
-        QSqlQuery insert(seed);
-        insert.prepare(QStringLiteral(
-            "INSERT INTO devices(device_key,ip,mac,manufacturer,model,firmware,serial,hardware,"
-            "activation,source,is_candidate,last_seen) VALUES(?,?,?,?,?,?,?,?,?,?,?,datetime('now','-60 days'))"));
-        insert.addBindValue(QStringLiteral("cam-a"));
-        insert.addBindValue(QStringLiteral("192.0.2.10"));
-        insert.addBindValue(QStringLiteral("02:00:00:00:00:10"));
-        insert.addBindValue(QStringLiteral("Acme"));
-        insert.addBindValue(QStringLiteral("A-100"));
-        insert.addBindValue(QStringLiteral("1.0"));
-        insert.addBindValue(QStringLiteral("SERIAL-A"));
-        insert.addBindValue(QStringLiteral("HW-A"));
-        insert.addBindValue(QStringLiteral("Activated"));
-        insert.addBindValue(QStringLiteral("ONVIF WS-Discovery"));
-        insert.addBindValue(0);
-        QVERIFY(insert.exec());
-        seed.close();
-    }
-    QSqlDatabase::removeDatabase(QStringLiteral("filter_seed"));
-    MainWindow window;
-    auto *live = window.findChild<QTableWidget *>(QStringLiteral("deviceTable"));
-    auto *saved = window.findChild<QTableWidget *>(QStringLiteral("savedInventoryTable"));
-    QVERIFY(live && saved);
-    QCOMPARE(live->rowCount(), 0);
-    QCOMPARE(saved->rowCount(), 1);
-    QCOMPARE(saved->item(0, 0)->text(), QStringLiteral("192.0.2.10"));
-    QCOMPARE(saved->item(0, 6)->text(), QStringLiteral("Stale — historical"));
-    QSqlQuery schema(QSqlDatabase::database(QStringLiteral("camera_inventory"), false));
-    QVERIFY(schema.exec(QStringLiteral("PRAGMA user_version")));
-    QVERIFY(schema.next());
-    QCOMPARE(schema.value(0).toInt(), 2);
-    QSqlQuery manual(QSqlDatabase::database(QStringLiteral("camera_inventory"), false));
-    QVERIFY(manual.exec(QStringLiteral(
-        "INSERT INTO devices(device_key,ip,last_seen,created_at) "
-        "VALUES('manual-old','192.0.2.11','',datetime('now','-60 days'))")));
-    QVERIFY(window.findChild<QComboBox *>(QStringLiteral("savedInventoryRetention")));
-    QVERIFY(window.findChild<QPushButton *>(QStringLiteral("deleteSavedInventoryButton")));
-    QVERIFY(window.findChild<QPushButton *>(QStringLiteral("clearSavedInventoryButton")));
-    auto *retention = window.findChild<QComboBox *>(QStringLiteral("savedInventoryRetention"));
-    auto *applyRetention = window.findChild<QPushButton *>(QStringLiteral("applyInventoryRetentionButton"));
-    QVERIFY(retention && applyRetention);
-    retention->setCurrentIndex(retention->findData(30));
-    QTimer::singleShot(0, &window, [&window] {
-        auto *dialog = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
-        QVERIFY(dialog);
-        QTest::mouseClick(dialog->button(QMessageBox::Yes), Qt::LeftButton);
-    });
-    QTest::mouseClick(applyRetention, Qt::LeftButton);
-    QCOMPARE(saved->rowCount(), 0);
-    QSqlQuery remaining(QSqlDatabase::database(QStringLiteral("camera_inventory"), false));
-    QVERIFY(remaining.exec(QStringLiteral("SELECT COUNT(*) FROM devices")));
-    QVERIFY(remaining.next());
-    QCOMPARE(remaining.value(0).toInt(), 0);
-}
+
 
 void MainWindowSmokeTest::discoveryServiceStartsAndCancelsOnSelectedPhysicalInterface()
 {
@@ -466,101 +355,11 @@ void MainWindowSmokeTest::discoveryServiceStartsAndCancelsOnSelectedPhysicalInte
     QTRY_COMPARE_WITH_TIMEOUT(service.findChildren<QUdpSocket *>().size(), 0, 1000);
 }
 
-void MainWindowSmokeTest::leavesCorruptInventoryDatabaseUntouched()
-{
-    QStandardPaths::setTestModeEnabled(true);
-    const QString appData = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
-    QVERIFY(QDir(appData).removeRecursively() || !QFileInfo::exists(appData));
-    QVERIFY(QDir().mkpath(appData));
-    const QString databasePath = appData + QStringLiteral("/inventory.sqlite");
-    const QByteArray corruptBytes = QByteArrayLiteral("this is deliberately not a sqlite database");
-    QFile corrupt(databasePath);
-    QVERIFY(corrupt.open(QIODevice::WriteOnly));
-    QCOMPARE(corrupt.write(corruptBytes), qint64(corruptBytes.size()));
-    corrupt.close();
 
-    MainWindow window;
-    QFile preserved(databasePath);
-    QVERIFY(preserved.open(QIODevice::ReadOnly));
-    QCOMPARE(preserved.readAll(), corruptBytes);
-    const auto status = window.findChild<QLabel *>(QStringLiteral("applicationStatus"));
-    QVERIFY(status);
-    QVERIFY(status->text().contains(QStringLiteral("integrity check failed"), Qt::CaseInsensitive) ||
-            status->text().contains(QStringLiteral("Could not open local inventory"), Qt::CaseInsensitive));
-}
 
-void MainWindowSmokeTest::migratesLegacyInventorySchema()
-{
-    QStandardPaths::setTestModeEnabled(true);
-    const QString appData = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
-    QVERIFY(QDir(appData).removeRecursively() || !QFileInfo::exists(appData));
-    QVERIFY(QDir().mkpath(appData));
-    const QString databasePath = appData + QStringLiteral("/inventory.sqlite");
 
-    {
-        QSqlDatabase seed = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"),
-                                                       QStringLiteral("legacy_seed"));
-        seed.setDatabaseName(databasePath);
-        QVERIFY(seed.open());
-        QSqlQuery create(seed);
-        QVERIFY(create.exec(QStringLiteral(
-            "CREATE TABLE devices (device_key TEXT PRIMARY KEY, ip TEXT, mac TEXT, "
-            "manufacturer TEXT, model TEXT, firmware TEXT, serial TEXT, hardware TEXT, "
-            "activation TEXT, source TEXT, is_candidate INTEGER, last_seen TEXT)")));
-        seed.close();
-    }
-    QSqlDatabase::removeDatabase(QStringLiteral("legacy_seed"));
 
-    MainWindow window;
-    QSqlDatabase database = QSqlDatabase::database(QStringLiteral("camera_inventory"), false);
-    QVERIFY(database.isValid() && database.isOpen());
-    QSqlQuery version(database);
-    QVERIFY(version.exec(QStringLiteral("PRAGMA user_version")));
-    QVERIFY(version.next());
-    QCOMPARE(version.value(0).toInt(), 2);
 
-    QSqlQuery columns(database);
-    QVERIFY(columns.exec(QStringLiteral("PRAGMA table_info(devices)")));
-    QStringList names;
-    while (columns.next()) names << columns.value(1).toString();
-    QVERIFY(names.contains(QStringLiteral("user_label")));
-    QVERIFY(names.contains(QStringLiteral("network_interface_token")));
-    QVERIFY(names.contains(QStringLiteral("ipv4_config_known")));
-}
-
-void MainWindowSmokeTest::rollsBackFailedInventoryMigration()
-{
-    QStandardPaths::setTestModeEnabled(true);
-    const QString appData = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
-    QVERIFY(QDir(appData).removeRecursively() || !QFileInfo::exists(appData));
-    QVERIFY(QDir().mkpath(appData));
-    const QString databasePath = appData + QStringLiteral("/inventory.sqlite");
-
-    {
-        QSqlDatabase seed = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"),
-                                                       QStringLiteral("failed_migration_seed"));
-        seed.setDatabaseName(databasePath);
-        QVERIFY(seed.open());
-        QSqlQuery create(seed);
-        QVERIFY(create.exec(QStringLiteral("CREATE VIEW devices AS SELECT 1 AS device_key")));
-        seed.close();
-    }
-    QSqlDatabase::removeDatabase(QStringLiteral("failed_migration_seed"));
-
-    MainWindow window;
-    QSqlDatabase database = QSqlDatabase::database(QStringLiteral("camera_inventory"), false);
-    QVERIFY(database.isValid());
-    if (!database.isOpen()) QVERIFY(database.open());
-    QSqlQuery version(database);
-    QVERIFY(version.exec(QStringLiteral("PRAGMA user_version")));
-    QVERIFY(version.next());
-    QCOMPARE(version.value(0).toInt(), 0);
-
-    QSqlQuery history(database);
-    QVERIFY(history.exec(QStringLiteral(
-        "SELECT name FROM sqlite_master WHERE type='table' AND name='operation_history'")));
-    QVERIFY(!history.next());
-}
 
 void MainWindowSmokeTest::rejectsOversizedOnvifResponseDuringReceive()
 {
