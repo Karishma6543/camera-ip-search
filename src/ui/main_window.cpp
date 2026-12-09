@@ -134,7 +134,7 @@ QString reservedIpv4Reason(const QString &candidate, const QTableWidget *table,
             if (row == excludedRow) continue;
             const auto *ipItem = table->item(row, 1);
             if (ipItem && QHostAddress(ipItem->text()).toString() == normalized)
-                return QObject::tr("Address %1 is already assigned to another inventory device.").arg(normalized);
+                return QObject::tr("Address %1 is already assigned to another live device.").arg(normalized);
             if (ipItem && QHostAddress(ipItem->data(Qt::UserRole + 10).toString()).toString() == normalized)
                 return QObject::tr("Address %1 is reported as another device's default gateway.").arg(normalized);
         }
@@ -588,7 +588,7 @@ void MainWindow::buildUi()
     actionRow->addWidget(initializeSelectedButton_);
     actionRow->addStretch();
     reachabilityButton_ = actionButton(tr("Check reachability"), toolbar);
-    reachabilityButton_->setToolTip(tr("Check checked devices, selected devices or the full inventory."));
+    reachabilityButton_->setToolTip(tr("Check checked devices, selected devices or the all current live results."));
     reachabilityButton_->setObjectName(QStringLiteral("reachabilityButton"));
     actionRow->addWidget(reachabilityButton_);
     subnetScanButton_ = actionButton(tr("Scan subnet"), toolbar);
@@ -608,7 +608,7 @@ void MainWindow::buildUi()
     leftLayout->setContentsMargins(12, 11, 12, 12);
     leftLayout->setSpacing(8);
     auto *listHeading = new QHBoxLayout();
-    auto *listTitle = new QLabel(tr("Network inventory"), left);
+    auto *listTitle = new QLabel(tr("Live network devices"), left);
     listTitle->setObjectName(QStringLiteral("sectionTitle"));
     summaryLabel_ = mutedLabel(tr("Discover cameras on your selected network"), left);
     auto *selectAllChecks = actionButton(tr("Select all"), left);
@@ -643,7 +643,7 @@ void MainWindow::buildUi()
     deviceHeader->resizeSection(11, 118);
     deviceHeader->resizeSection(12, 112);
     deviceHeader->setMinimumSectionSize(72);
-    // Keep the primary inventory view scannable; technical identifiers remain
+    // Keep the primary live-device view scannable; technical identifiers remain
     // searchable and are available in Device details and CSV export.
     deviceTable_->setColumnHidden(5, true);
     deviceTable_->setColumnHidden(6, true);
@@ -654,7 +654,7 @@ void MainWindow::buildUi()
     deviceTable_->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
     deviceTable_->verticalHeader()->setVisible(false);
     deviceTable_->setSelectionBehavior(QAbstractItemView::SelectRows);
-    deviceTable_->setAccessibleName(tr("Network device inventory table"));
+    deviceTable_->setAccessibleName(tr("Live network device table"));
     deviceTable_->setAccessibleDescription(tr("Select a row to inspect device details. Use the first column to include compatible cameras in bulk operations."));
     deviceTable_->setSelectionMode(QAbstractItemView::ExtendedSelection);
     deviceTable_->setEditTriggers(QAbstractItemView::NoEditTriggers);
@@ -1000,7 +1000,7 @@ void MainWindow::buildUi()
         }
         const int firstColumn = 1;
         const QString path = QFileDialog::getSaveFileName(
-            this, tr("Export device inventory"), QStringLiteral("camera-inventory.csv"),
+            this, tr("Export live scan results"), QStringLiteral("camera-live-scan.csv"),
             tr("CSV files (*.csv)"));
         if (path.isEmpty()) return;
 
@@ -1142,7 +1142,7 @@ QWidget *MainWindow::makeInfoTab(QWidget *parent)
     selectedDeviceSummary_->setObjectName(QStringLiteral("sectionTitle"));
     selectedDeviceSummary_->setWordWrap(true);
     selectedNetworkSummary_ = mutedLabel(
-        tr("Select a device in the inventory to inspect its network and verification state."),
+        tr("Select a device in the live results to inspect its network and verification state."),
         selectedPanel);
     selectedNetworkSummary_->setObjectName(QStringLiteral("selectedDeviceDetails"));
     selectedNetworkSummary_->setWordWrap(true);
@@ -1175,7 +1175,7 @@ QWidget *MainWindow::makeInfoTab(QWidget *parent)
     auto *identityTitle = new QLabel(tr("DEVICE PROFILE"), identityPanel);
     identityTitle->setObjectName(QStringLiteral("eyebrow"));
     deviceDetailsLabel_ = new QLabel(
-        tr("No device selected. Select a device in the inventory above to inspect its reported information."),
+        tr("No device selected. Select a device in the live results above to inspect its reported information."),
         identityPanel);
     deviceDetailsLabel_->setWordWrap(true);
     deviceDetailsLabel_->setTextFormat(Qt::RichText);
@@ -1831,7 +1831,7 @@ QWidget *MainWindow::makeHistoryTab(QWidget *parent)
     heading->setObjectName(QStringLiteral("sectionTitle"));
     layout->addWidget(heading);
     layout->addWidget(mutedLabel(
-        tr("Local history of discovery, scanning, reachability, inventory and network-configuration outcomes. Credentials and ONVIF interface tokens are not intentionally recorded."),
+        tr("Local history of discovery, scanning, reachability, live discovery and network-configuration outcomes. Credentials and ONVIF interface tokens are not intentionally recorded."),
         page));
     auto *actions = new QHBoxLayout();
     auto *refresh = actionButton(tr("Refresh history"), page);
@@ -1894,7 +1894,7 @@ void MainWindow::exportDiagnosticBundle()
 {
     const auto answer = QMessageBox::warning(this, tr("Export diagnostic bundle"),
         tr("The bundle includes OS/application details, selected interface addresses and recent operation history. "
-           "It excludes the inventory database, passwords and ONVIF interface tokens. Review the file before sharing it."),
+           "It excludes saved device records, passwords and ONVIF interface tokens. Review the file before sharing it."),
         QMessageBox::Save | QMessageBox::Cancel, QMessageBox::Cancel);
     if (answer != QMessageBox::Save) return;
     const QString path = QFileDialog::getSaveFileName(
@@ -2062,7 +2062,7 @@ void MainWindow::updateDeviceDetailsProfile(int row)
     if (!deviceDetailsLabel_ || !deviceTable_) return;
     if (row < 0 || row >= deviceTable_->rowCount()) {
         deviceDetailsLabel_->setText(
-            tr("No device selected. Select a camera in the inventory above to inspect its reported information."));
+            tr("No device selected. Select a camera in the live results above to inspect its reported information."));
         return;
     }
 
@@ -2135,7 +2135,7 @@ void MainWindow::updateSelectedDevicePanel()
     if (row < 0) {
         selectedDeviceSummary_->setText(tr("No device selected"));
         selectedNetworkSummary_->setText(
-            tr("Select a camera in the inventory to inspect its network and verification state."));
+            tr("Select a camera in the live results to inspect its network and verification state."));
         if (firmwareStatusSummary_)
             firmwareStatusSummary_->setText(tr("Select a camera to inspect its reported firmware version."));
         return;
@@ -2586,7 +2586,7 @@ void MainWindow::addManualDevice()
     device.activationState = QStringLiteral("Unknown");
     upsertDevice(device);
     recordOperation(tr("Manual device entry"), device.ipAddress, tr("Completed"),
-                    tr("Manually added to the local inventory; camera identity and reachability are not verified."));
+                    tr("Manually added to this live session; camera identity and reachability are not verified."));
     refreshOperationHistory();
     updateStatus(tr("Added temporary candidate %1 to the current session. Reachability and identity remain unverified.")
                      .arg(device.ipAddress));
@@ -2670,7 +2670,7 @@ void MainWindow::editSelectedLabel()
     auto *heading = new QLabel(tr("Give this camera a recognizable name"), &dialog);
     heading->setObjectName(QStringLiteral("sectionTitle"));
     layout->addWidget(heading);
-    layout->addWidget(mutedLabel(tr("This name is stored in the local inventory and does not change the camera's own configuration."), &dialog));
+    layout->addWidget(mutedLabel(tr("This name is stored in the current scan session and does not change the camera's own configuration."), &dialog));
     auto *form = new QFormLayout();
     auto *nameEdit = new QLineEdit(current, &dialog);
     nameEdit->setObjectName(QStringLiteral("deviceFriendlyName"));
