@@ -150,6 +150,8 @@ void DiscoveryService::start(const QString &interfaceName, bool continuous, bool
 
     if (sockets_.isEmpty()) {
         running_ = false;
+        continuousSession_ = false;
+        refreshTimer_.stop();
         emit statusChanged(tr("No active IPv4 network interfaces were found."));
         emit finished(0);
         return;
