@@ -2722,6 +2722,15 @@ void MainWindow::openSelectedWebInterface()
             .split(QStringLiteral(", "), Qt::SkipEmptyParts);
         expectedDevice.networkInterfaceToken = ipItem->data(Qt::UserRole + 7).toString();
     }
+    if (subnetScanner_ && subnetScanner_->isRunning()) {
+        updateStatus(tr("Stop the subnet scan before opening camera initialization."));
+        return;
+    }
+    // Keep the selected camera identity in the local stack, then end the
+    // live scan so setup and the subsequent verification scan are separate
+    // sessions with no stale discovery rows mixed together.
+    if (discovery_ && discovery_->isRunning())
+        discovery_->cancel();
     CameraBrowserDialog browser(url, label, this);
     recordOperation(tr("Camera setup opened"), url.host(), tr("Started"),
                     tr("Opened the camera's own web interface in Oxita. Camera activation is not assumed."));
