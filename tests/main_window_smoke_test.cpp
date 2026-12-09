@@ -28,6 +28,7 @@
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QTimer>
+#include <QDateTime>
 #include <QRegularExpression>
 #include <QPointer>
 #include "discovery/discovery_service.h"
