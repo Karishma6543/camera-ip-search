@@ -44,6 +44,7 @@ private slots:
     void inventoryStartsWithGuidanceAndCompactColumns();
     void initializeActionUsesEmbeddedCameraSetupWorkflow();
     void networkInterfaceHotplugMonitorIsEnabled();
+    void liveDevicesExpireAfterDisconnect();
     void manualCandidatesAreSessionOnly();
     void exportsInventoryAsUtf8CsvWithEscapedFields();
     void discoveryServiceStartsAndCancelsOnSelectedPhysicalInterface();
@@ -87,6 +88,22 @@ void MainWindowSmokeTest::networkInterfaceHotplugMonitorIsEnabled()
     QVERIFY(monitor);
     QCOMPARE(monitor->interval(), 3000);
     QVERIFY(monitor->isActive());
+}
+
+void MainWindowSmokeTest::liveDevicesExpireAfterDisconnect()
+{
+    QStandardPaths::setTestModeEnabled(true);
+    MainWindow window;
+    auto *live = window.findChild<QTableWidget *>(QStringLiteral("deviceTable"));
+    auto *timer = window.findChild<QTimer *>(QStringLiteral("liveDeviceExpiryTimer"));
+    QVERIFY(live && timer);
+    live->setRowCount(1);
+    auto *ip = new QTableWidgetItem(QStringLiteral("192.168.10.99"));
+    ip->setData(Qt::UserRole + 19,
+        QDateTime::currentDateTimeUtc().addSecs(-30).toString(Qt::ISODateWithMs));
+    live->setItem(0, 1, ip);
+    QVERIFY(QMetaObject::invokeMethod(timer, "timeout", Qt::DirectConnection));
+    QCOMPARE(live->rowCount(), 0);
 }
 
 void MainWindowSmokeTest::officialOxitaLogoIsBundledAndDisplayed()
