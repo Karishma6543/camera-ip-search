@@ -126,8 +126,10 @@ void DiscoveryService::start(const QString &interfaceName, bool continuous, bool
 {
     if (running_) return;
     refreshTimer_.stop();
-    cancelEnrichmentRequests();
-    if (!preserveSession) devices_.clear();
+    if (!preserveSession) {
+        cancelEnrichmentRequests();
+        devices_.clear();
+    }
     activeInterfaceName_ = interfaceName;
     continuousSession_ = continuous;
     sockets_.clear();
