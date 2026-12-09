@@ -7,6 +7,7 @@
 #include "core/inventory_backup.h"
 #include "app/ip_assignment_preflight.h"
 
+#include "discovery/camera_web_endpoint_detector.h"
 #include "discovery/discovery_service.h"
 #include "discovery/subnet_scanner.h"
 #include "discovery/reachability_checker.h"
@@ -3198,29 +3199,13 @@ QUrl MainWindow::selectedCameraWebUrl() const
     if (row < 0 || !deviceTable_) return {};
     const auto *item = deviceTable_->item(row, 1);
     if (!item || item->text().trimmed().isEmpty()) return {};
-    const QString host = item->text().trimmed();
-    QUrl url = host.startsWith(QStringLiteral("https://"), Qt::CaseInsensitive) ||
-               host.startsWith(QStringLiteral("http://"), Qt::CaseInsensitive)
-        ? QUrl::fromUserInput(host) : QUrl(QStringLiteral("http://") + host);
-    if (!url.isValid() || url.host().isEmpty() ||
-        (url.scheme() != QStringLiteral("http") && url.scheme() != QStringLiteral("https")))
-        return {};
 
-    const QStringList openPorts = item->data(Qt::UserRole + 6).toString()
+    const QString host = item->text().trimmed();
+    const QStringList observedPorts = item->data(Qt::UserRole + 6).toString()
         .split(QStringLiteral(", "), Qt::SkipEmptyParts);
-    if (!host.startsWith(QStringLiteral("http"), Qt::CaseInsensitive)) {
-        if (openPorts.contains(QStringLiteral("443"))) {
-            url.setScheme(QStringLiteral("https"));
-        } else if (openPorts.contains(QStringLiteral("8443"))) {
-            url.setScheme(QStringLiteral("https"));
-            url.setPort(8443);
-        } else if (openPorts.contains(QStringLiteral("8080"))) {
-            url.setPort(8080);
-        } else if (openPorts.contains(QStringLiteral("8000"))) {
-            url.setPort(8000);
-        }
-    }
-    return url;
+    const CameraWebEndpointDetector detector;
+    const auto endpoint = detector.detect(host, observedPorts);
+    return endpoint.has_value() ? endpoint->url : QUrl{};
 }
 
 void MainWindow::openSelectedWebInterface()
