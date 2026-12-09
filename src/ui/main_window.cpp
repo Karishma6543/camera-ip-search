@@ -4,7 +4,6 @@
 #include "core/device_identity.h"
 #include "core/device_classifier.h"
 #include "core/operation_compatibility.h"
-#include "core/inventory_backup.h"
 #include "app/ip_assignment_preflight.h"
 
 #include "discovery/camera_web_endpoint_detector.h"
@@ -40,8 +39,6 @@
 #include <QWidget>
 #include <QNetworkAddressEntry>
 #include <QNetworkInterface>
-#include <QSqlQuery>
-#include <QSqlError>
 #include <QStandardPaths>
 #include <QDir>
 #include <QInputDialog>
@@ -830,16 +827,7 @@ void MainWindow::buildUi()
                     updateSelectedDevicePanel();
                 }
                 const QString mac = deviceTable_->item(row, 5) ? deviceTable_->item(row, 5)->text() : QString();
-                if (inventoryDb_.isOpen()) {
-                    QSqlQuery query(inventoryDb_);
-                    query.prepare(QStringLiteral("UPDATE devices SET reachability_status=:status, reachability_checked_at=:checked, last_successful_response_at=:success, last_seen=CASE WHEN :status_seen='Reachable' THEN CURRENT_TIMESTAMP ELSE last_seen END WHERE device_key=:key"));
-                    query.bindValue(":status", status);
-                    query.bindValue(":checked", checkedAt);
-                    query.bindValue(":success", lastSuccessAt);
-                    query.bindValue(":status_seen", status);
-                    query.bindValue(":key", !mac.isEmpty() ? mac : ip);
-                    if (!query.exec()) updateStatus(tr("Could not save reachability result: %1").arg(query.lastError().text()));
-                }
+                
                 break;
             }
             recordOperation(tr("Reachability"), ip, status, tr("TCP connection check completed"));
@@ -981,13 +969,12 @@ void MainWindow::buildUi()
     connect(renameButton, &QPushButton::clicked, this, &MainWindow::editSelectedLabel);
     connect(addDeviceButton_, &QPushButton::clicked, this, &MainWindow::addManualDevice);
     connect(exportButton, &QPushButton::clicked, this, [this] {
-        QTableWidget *exportTable = deviceTable_ && deviceTable_->rowCount() > 0
-            ? deviceTable_ : savedInventoryTable_;
+        QTableWidget *exportTable = deviceTable_;
         if (!exportTable || exportTable->rowCount() == 0) {
-            updateStatus(tr("There are no live or saved devices to export."));
+            updateStatus(tr("There are no live scan results to export."));
             return;
         }
-        const int firstColumn = exportTable == deviceTable_ ? 1 : 0;
+        const int firstColumn = 1;
         const QString path = QFileDialog::getSaveFileName(
             this, tr("Export device inventory"), QStringLiteral("camera-inventory.csv"),
             tr("CSV files (*.csv)"));
@@ -1587,67 +1574,6 @@ QWidget *MainWindow::makeMaintenanceTab(QWidget *parent)
         tr("This workspace displays firmware details reported by the camera. Firmware installation is not available in this release."),
         firmwarePanel));
     devicePageLayout->addWidget(firmwarePanel);
-
-    connect(findChild<QPushButton *>(QStringLiteral("deleteSavedInventoryButton")), &QPushButton::clicked, this, [this] {
-        if (!inventoryDb_.isOpen() || !savedInventoryTable_) return;
-        const auto rows = savedInventoryTable_->selectionModel()->selectedRows();
-        if (rows.isEmpty()) { updateStatus(tr("Select saved devices to delete.")); return; }
-        if (QMessageBox::question(this, tr("Delete saved devices"),
-                tr("Permanently delete %1 selected saved record(s)? Live results are not affected.").arg(rows.size())) != QMessageBox::Yes) return;
-        if (!inventoryDb_.transaction()) {
-            updateStatus(tr("Could not start saved-inventory deletion: %1").arg(inventoryDb_.lastError().text()));
-            return;
-        }
-        QSqlQuery remove(inventoryDb_);
-        remove.prepare(QStringLiteral("DELETE FROM devices WHERE device_key=:key"));
-        for (const QModelIndex &index : rows) {
-            const auto *item = savedInventoryTable_->item(index.row(), 0);
-            if (!item) continue;
-            remove.bindValue(QStringLiteral(":key"), item->data(Qt::UserRole).toString());
-            if (!remove.exec()) {
-                const QString error = remove.lastError().text();
-                inventoryDb_.rollback();
-                updateStatus(tr("Delete failed; no selected records were removed: %1").arg(error));
-                return;
-            }
-        }
-        if (!inventoryDb_.commit()) {
-            const QString error = inventoryDb_.lastError().text();
-            inventoryDb_.rollback();
-            updateStatus(tr("Could not commit saved-inventory deletion: %1").arg(error));
-            return;
-        }
-        refreshSavedInventory();
-        recordOperation(tr("Saved inventory deletion"), QString(), tr("Completed"), tr("%1 record(s) deleted").arg(rows.size()));
-        refreshOperationHistory();
-    });
-    connect(findChild<QPushButton *>(QStringLiteral("clearSavedInventoryButton")), &QPushButton::clicked, this, [this] {
-        if (!inventoryDb_.isOpen()) return;
-        if (QMessageBox::question(this, tr("Clear saved inventory"),
-                tr("Permanently delete every saved device record? This does not affect live scan results.")) != QMessageBox::Yes) return;
-        QSqlQuery clear(inventoryDb_);
-        if (!clear.exec(QStringLiteral("DELETE FROM devices"))) { updateStatus(tr("Clear failed: %1").arg(clear.lastError().text())); return; }
-        refreshSavedInventory();
-        recordOperation(tr("Saved inventory deletion"), QString(), tr("Completed"), tr("All saved device records deleted"));
-        refreshOperationHistory();
-    });
-    connect(findChild<QPushButton *>(QStringLiteral("applyInventoryRetentionButton")), &QPushButton::clicked, this, [this] {
-        if (!inventoryDb_.isOpen()) return;
-        const auto *retention = findChild<QComboBox *>(QStringLiteral("savedInventoryRetention"));
-        const int days = retention ? retention->currentData().toInt() : 0;
-        if (days <= 0) { updateStatus(tr("Retention is Keep forever; no records were deleted.")); return; }
-        if (QMessageBox::question(this, tr("Apply retention"),
-                tr("Delete saved records not seen in the last %1 days?").arg(days)) != QMessageBox::Yes) return;
-        QSqlQuery prune(inventoryDb_);
-        prune.prepare(QStringLiteral("DELETE FROM devices WHERE julianday(COALESCE(NULLIF(last_seen,''),created_at)) < julianday('now', :age)"));
-        prune.bindValue(QStringLiteral(":age"), QStringLiteral("-%1 days").arg(days));
-        if (!prune.exec()) { updateStatus(tr("Retention failed: %1").arg(prune.lastError().text())); return; }
-        const int removed = prune.numRowsAffected();
-        refreshSavedInventory();
-        recordOperation(tr("Saved inventory retention"), QString(), tr("Completed"), tr("%1 old record(s) deleted").arg(removed));
-        refreshOperationHistory();
-        updateStatus(tr("Retention applied: %1 record(s) deleted.").arg(removed));
-    });
 
     auto *safetyNote = new QLabel(
         tr("Network changes can interrupt camera connectivity. Confirm the new address is reachable from this computer before applying. This build does not provide automatic rollback."),
@@ -2556,281 +2482,25 @@ void MainWindow::upsertDevice(DeviceRecord device)
     }
 }
 
-void MainWindow::initializeInventory()
-{
-    // Device discovery is intentionally session-only. No database is opened.
-    updateStatus(tr("Live-only mode — discovered devices are kept in memory and cleared when scanning stops."));
-}
 
-/* REMOVED_PERSISTENCE_IMPLEMENTATION
 
-    const QString directory = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
-    if (!QDir().mkpath(directory)) {
-        updateStatus(tr("Local inventory unavailable; devices remain session-only."));
-        return;
-    }
 
-    inventoryDb_ = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"),
-                                             QStringLiteral("camera_inventory"));
-    inventoryDb_.setDatabaseName(directory + QStringLiteral("/inventory.sqlite"));
-    if (!inventoryDb_.open()) {
-        updateStatus(tr("Could not open local inventory: %1").arg(inventoryDb_.lastError().text()));
-        return;
-    }
 
-    bool integrityOk = false;
-    {
-        QSqlQuery integrityQuery(inventoryDb_);
-        integrityOk = integrityQuery.exec(QStringLiteral("PRAGMA quick_check")) &&
-                      integrityQuery.next() &&
-                      integrityQuery.value(0).toString().compare(
-                          QStringLiteral("ok"), Qt::CaseInsensitive) == 0;
-    }
-    if (!integrityOk) {
-        updateStatus(tr("Inventory database integrity check failed. The database was left untouched; close the app and preserve a copy before attempting recovery."));
-        inventoryDb_.close();
-        return;
-    }
 
-    int schemaVersion = 0;
-    QString versionError;
-    {
-        QSqlQuery versionQuery(inventoryDb_);
-        if (!versionQuery.exec(QStringLiteral("PRAGMA user_version")) || !versionQuery.next())
-            versionError = versionQuery.lastError().text();
-        else
-            schemaVersion = versionQuery.value(0).toInt();
-    }
-    if (!versionError.isEmpty()) {
-        updateStatus(tr("Could not read inventory schema version: %1").arg(versionError));
-        inventoryDb_.close();
-        return;
-    }
-    if (schemaVersion > 2) {
-        updateStatus(tr("Inventory schema version %1 is newer than this application supports. The database was not modified.")
-                         .arg(schemaVersion));
-        inventoryDb_.close();
-        return;
-    }
 
-    if (!inventoryDb_.transaction()) {
-        updateStatus(tr("Could not start inventory schema migration: %1").arg(inventoryDb_.lastError().text()));
-        inventoryDb_.close();
-        return;
-    }
 
-    const auto executeMigrationSql = [this](const QString &sql, QString *error) {
-        QSqlQuery query(inventoryDb_);
-        if (query.exec(sql)) return true;
-        if (error) *error = query.lastError().text();
-        return false;
-    };
-    const auto failMigration = [this](const QString &message) {
-        inventoryDb_.rollback();
-        inventoryDb_.close();
-        updateStatus(message);
-    };
-
-    QString sqlError;
-    const QStringList baseSchema = {
-        QStringLiteral("CREATE TABLE IF NOT EXISTS devices (device_key TEXT PRIMARY KEY, ip TEXT, mac TEXT, manufacturer TEXT, model TEXT, firmware TEXT, serial TEXT, hardware TEXT, activation TEXT, source TEXT, is_candidate INTEGER, last_seen TEXT DEFAULT CURRENT_TIMESTAMP, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)"),
-        QStringLiteral("CREATE TABLE IF NOT EXISTS operation_history (id INTEGER PRIMARY KEY AUTOINCREMENT, occurred_at TEXT NOT NULL, operation TEXT NOT NULL, target TEXT NOT NULL, outcome TEXT NOT NULL, details TEXT NOT NULL)")
-    };
-    for (const QString &sql : baseSchema) {
-        if (!executeMigrationSql(sql, &sqlError)) {
-            failMigration(tr("Could not initialize inventory tables: %1").arg(sqlError));
-            return;
-        }
-    }
-
-    QStringList existingColumns;
-    QString columnError;
-    {
-        QSqlQuery columnQuery(inventoryDb_);
-        if (!columnQuery.exec(QStringLiteral("PRAGMA table_info(devices)"))) {
-            columnError = columnQuery.lastError().text();
-        } else {
-            while (columnQuery.next())
-                existingColumns << columnQuery.value(1).toString();
-        }
-    }
-    if (!columnError.isEmpty()) {
-        failMigration(tr("Could not inspect inventory schema: %1").arg(columnError));
-        return;
-    }
-
-    // Version 1 upgrades legacy unversioned inventories idempotently. The
-    // user_version marker is committed in the same transaction as every DDL step.
-    const QStringList migrations = {
-        QStringLiteral("user_label|ALTER TABLE devices ADD COLUMN user_label TEXT DEFAULT ''"),
-        QStringLiteral("reachability_status|ALTER TABLE devices ADD COLUMN reachability_status TEXT DEFAULT 'Not checked'"),
-        QStringLiteral("reachability_checked_at|ALTER TABLE devices ADD COLUMN reachability_checked_at TEXT DEFAULT ''"),
-        QStringLiteral("last_successful_response_at|ALTER TABLE devices ADD COLUMN last_successful_response_at TEXT DEFAULT ''"),
-        QStringLiteral("interface_name|ALTER TABLE devices ADD COLUMN interface_name TEXT DEFAULT ''"),
-        QStringLiteral("onvif_endpoint|ALTER TABLE devices ADD COLUMN onvif_endpoint TEXT DEFAULT ''"),
-        QStringLiteral("device_service_url|ALTER TABLE devices ADD COLUMN device_service_url TEXT DEFAULT ''"),
-        QStringLiteral("network_summary|ALTER TABLE devices ADD COLUMN network_summary TEXT DEFAULT ''"),
-        QStringLiteral("capabilities|ALTER TABLE devices ADD COLUMN capabilities TEXT DEFAULT ''"),
-        QStringLiteral("open_ports|ALTER TABLE devices ADD COLUMN open_ports TEXT DEFAULT ''"),
-        QStringLiteral("network_interface_token|ALTER TABLE devices ADD COLUMN network_interface_token TEXT DEFAULT ''"),
-        QStringLiteral("ipv4_address|ALTER TABLE devices ADD COLUMN ipv4_address TEXT DEFAULT ''"),
-        QStringLiteral("ipv4_subnet_mask|ALTER TABLE devices ADD COLUMN ipv4_subnet_mask TEXT DEFAULT ''"),
-        QStringLiteral("ipv4_gateway|ALTER TABLE devices ADD COLUMN ipv4_gateway TEXT DEFAULT ''"),
-        QStringLiteral("ipv4_dns_server|ALTER TABLE devices ADD COLUMN ipv4_dns_server TEXT DEFAULT ''"),
-        QStringLiteral("ipv4_dhcp_enabled|ALTER TABLE devices ADD COLUMN ipv4_dhcp_enabled INTEGER DEFAULT 0"),
-        QStringLiteral("ipv4_config_known|ALTER TABLE devices ADD COLUMN ipv4_config_known INTEGER DEFAULT 0"),
-        QStringLiteral("created_at|ALTER TABLE devices ADD COLUMN created_at TEXT NOT NULL DEFAULT ''")
-    };
-
-    for (const QString &migration : migrations) {
-        const int separator = migration.indexOf(QLatin1Char('|'));
-        const QString columnName = migration.left(separator);
-        if (existingColumns.contains(columnName)) continue;
-        if (!executeMigrationSql(migration.mid(separator + 1), &sqlError)) {
-            failMigration(tr("Inventory migration failed for %1: %2").arg(columnName, sqlError));
-            return;
-        }
-        existingColumns << columnName;
-    }
-
-    if (!executeMigrationSql(QStringLiteral("UPDATE devices SET created_at=COALESCE(NULLIF(last_seen,''),CURRENT_TIMESTAMP) WHERE created_at='' OR created_at IS NULL"), &sqlError)) {
-        failMigration(tr("Could not initialize saved-inventory creation timestamps: %1").arg(sqlError));
-        return;
-    }
-    const QStringList indexes = {
-        QStringLiteral("CREATE INDEX IF NOT EXISTS idx_devices_last_seen ON devices(last_seen DESC)"),
-        QStringLiteral("CREATE INDEX IF NOT EXISTS idx_devices_created_at ON devices(created_at DESC)"),
-        QStringLiteral("CREATE INDEX IF NOT EXISTS idx_operation_history_time ON operation_history(occurred_at DESC)"),
-        QStringLiteral("CREATE INDEX IF NOT EXISTS idx_operation_history_target ON operation_history(target)")
-    };
-    for (const QString &sql : indexes) {
-        if (!executeMigrationSql(sql, &sqlError)) {
-            failMigration(tr("Could not create inventory index: %1").arg(sqlError));
-            return;
-        }
-    }
-
-    if (!executeMigrationSql(QStringLiteral("PRAGMA user_version = 2"), &sqlError)) {
-        failMigration(tr("Could not update inventory schema version: %1").arg(sqlError));
-        return;
-    }
-    if (!inventoryDb_.commit()) {
-        const QString error = inventoryDb_.lastError().text();
-        inventoryDb_.rollback();
-        inventoryDb_.close();
-        updateStatus(tr("Could not commit inventory schema migration: %1").arg(error));
-        return;
-    }
-}
-
-*/
-
-void MainWindow::persistDevice(const DeviceRecord &device)
-{
-    Q_UNUSED(device);
-    // Deliberately no persistence in live-only mode.
-}
-
-/* REMOVED_DEVICE_DATABASE_IMPLEMENTATION
-
-    if (!inventoryDb_.isOpen() || device.ipAddress.isEmpty()) return;
-    QString key = !device.macAddress.isEmpty() ? device.macAddress : device.ipAddress;
-    // Keep the original SQLite primary key when a later discovery source adds
-    // a MAC address or the camera receives a new IP. This prevents a second
-    // row from being created for the same physical device after restart.
-    QSqlQuery identityQuery(inventoryDb_);
-    identityQuery.prepare(QStringLiteral(
-        "SELECT device_key FROM devices WHERE "
-        "(:mac_match <> '' AND upper(replace(COALESCE(mac,''),'-',':')) = upper(replace(:mac_match,'-',':'))) OR "
-        "(:endpoint_match <> '' AND COALESCE(onvif_endpoint,'') = :endpoint_match AND "
-        "(:incoming_mac = '' OR COALESCE(mac,'') = '' OR "
-        "upper(replace(COALESCE(mac,''),'-',':')) = upper(replace(:incoming_mac,'-',':')))) OR "
-        "(:serial_match <> '' AND :manufacturer_match <> '' AND "
-        "COALESCE(serial,'') = :serial_match AND "
-        "lower(COALESCE(manufacturer,'')) = lower(:manufacturer_match) AND "
-        "(:incoming_mac = '' OR COALESCE(mac,'') = '' OR "
-        "upper(replace(COALESCE(mac,''),'-',':')) = upper(replace(:incoming_mac,'-',':')))) OR "
-        "(COALESCE(ip,'') = :ip_match AND "
-        "(COALESCE(mac,'') = '' OR :incoming_mac = '' OR "
-        "upper(replace(COALESCE(mac,''),'-',':')) = upper(replace(:incoming_mac,'-',':')))) "
-        "ORDER BY CASE "
-        "WHEN :mac_order <> '' AND upper(replace(COALESCE(mac,''),'-',':')) = upper(replace(:mac_order,'-',':')) THEN 0 "
-        "WHEN :endpoint_order <> '' AND COALESCE(onvif_endpoint,'') = :endpoint_order THEN 1 "
-        "WHEN :serial_order <> '' AND COALESCE(serial,'') = :serial_order THEN 2 "
-        "ELSE 3 END LIMIT 1"));
-    identityQuery.bindValue(":mac_match", device.macAddress.trimmed());
-    identityQuery.bindValue(":endpoint_match", device.onvifEndpoint.trimmed());
-    identityQuery.bindValue(":serial_match", device.serialNumber.trimmed());
-    identityQuery.bindValue(":manufacturer_match", device.manufacturer.trimmed());
-    identityQuery.bindValue(":ip_match", device.ipAddress.trimmed());
-    identityQuery.bindValue(":incoming_mac", device.macAddress.trimmed());
-    identityQuery.bindValue(":mac_order", device.macAddress.trimmed());
-    identityQuery.bindValue(":endpoint_order", device.onvifEndpoint.trimmed());
-    identityQuery.bindValue(":serial_order", device.serialNumber.trimmed());
-    if (!identityQuery.exec()) {
-        updateStatus(tr("Could not resolve the existing inventory identity: %1")
-                         .arg(identityQuery.lastError().text()));
-        return;
-    }
-    if (identityQuery.next())
-        key = identityQuery.value(0).toString();
-
-    QSqlQuery query(inventoryDb_);
-    query.prepare(QStringLiteral("INSERT INTO devices (device_key,ip,mac,manufacturer,model,firmware,serial,hardware,activation,source,is_candidate,user_label,reachability_status,reachability_checked_at,last_successful_response_at,interface_name,onvif_endpoint,device_service_url,network_summary,capabilities,open_ports,network_interface_token,ipv4_address,ipv4_subnet_mask,ipv4_gateway,ipv4_dns_server,ipv4_dhcp_enabled,ipv4_config_known,last_seen) VALUES (:key,:ip,:mac,:manufacturer,:model,:firmware,:serial,:hardware,:activation,:source,:candidate,:label,:reachability,:checked,:success,:interface,:endpoint,:service,:network,:capabilities,:ports,:if_token,:ipv4,:mask,:gateway,:dns,:dhcp,:config_known,:last_seen) ON CONFLICT(device_key) DO UPDATE SET ip=excluded.ip,mac=excluded.mac,manufacturer=excluded.manufacturer,model=excluded.model,firmware=excluded.firmware,serial=excluded.serial,hardware=excluded.hardware,activation=excluded.activation,source=excluded.source,is_candidate=excluded.is_candidate,user_label=CASE WHEN excluded.user_label='' THEN devices.user_label ELSE excluded.user_label END,reachability_status=CASE WHEN excluded.reachability_status='Not checked' THEN devices.reachability_status ELSE excluded.reachability_status END,reachability_checked_at=CASE WHEN excluded.reachability_checked_at='' THEN devices.reachability_checked_at ELSE excluded.reachability_checked_at END,last_successful_response_at=CASE WHEN excluded.last_successful_response_at='' THEN devices.last_successful_response_at ELSE excluded.last_successful_response_at END,interface_name=CASE WHEN excluded.interface_name='' THEN devices.interface_name ELSE excluded.interface_name END,onvif_endpoint=CASE WHEN excluded.onvif_endpoint='' THEN devices.onvif_endpoint ELSE excluded.onvif_endpoint END,device_service_url=CASE WHEN excluded.device_service_url='' THEN devices.device_service_url ELSE excluded.device_service_url END,network_summary=CASE WHEN excluded.network_summary='' THEN devices.network_summary ELSE excluded.network_summary END,capabilities=CASE WHEN excluded.capabilities='' THEN devices.capabilities ELSE excluded.capabilities END,open_ports=CASE WHEN excluded.open_ports='' THEN devices.open_ports ELSE excluded.open_ports END,network_interface_token=CASE WHEN excluded.source LIKE '%ONVIF GetNetworkInterfaces%' THEN excluded.network_interface_token WHEN excluded.network_interface_token='' THEN devices.network_interface_token ELSE excluded.network_interface_token END,ipv4_address=CASE WHEN excluded.source LIKE '%ONVIF GetNetworkInterfaces%' THEN excluded.ipv4_address WHEN excluded.ipv4_address='' THEN devices.ipv4_address ELSE excluded.ipv4_address END,ipv4_subnet_mask=CASE WHEN excluded.source LIKE '%ONVIF GetNetworkInterfaces%' THEN excluded.ipv4_subnet_mask WHEN excluded.ipv4_subnet_mask='' THEN devices.ipv4_subnet_mask ELSE excluded.ipv4_subnet_mask END,ipv4_gateway=CASE WHEN excluded.source LIKE '%ONVIF GetNetworkInterfaces%' THEN excluded.ipv4_gateway WHEN excluded.ipv4_gateway='' THEN devices.ipv4_gateway ELSE excluded.ipv4_gateway END,ipv4_dns_server=CASE WHEN excluded.ipv4_dns_server='' THEN devices.ipv4_dns_server ELSE excluded.ipv4_dns_server END,ipv4_dhcp_enabled=CASE WHEN excluded.source LIKE '%ONVIF GetNetworkInterfaces%' THEN excluded.ipv4_dhcp_enabled WHEN excluded.ipv4_config_known=0 THEN devices.ipv4_dhcp_enabled ELSE excluded.ipv4_dhcp_enabled END,ipv4_config_known=CASE WHEN excluded.source LIKE '%ONVIF GetNetworkInterfaces%' THEN excluded.ipv4_config_known ELSE MAX(devices.ipv4_config_known,excluded.ipv4_config_known) END,last_seen=CASE WHEN excluded.last_seen IS NULL OR excluded.last_seen='' THEN devices.last_seen ELSE excluded.last_seen END"));
-    query.bindValue(":key", key); query.bindValue(":ip", device.ipAddress); query.bindValue(":mac", device.macAddress);
-    query.bindValue(":manufacturer", device.manufacturer); query.bindValue(":model", device.model);
-    query.bindValue(":firmware", device.firmwareVersion); query.bindValue(":serial", device.serialNumber);
-    query.bindValue(":hardware", device.hardwareId); query.bindValue(":activation", device.activationState);
-    query.bindValue(":source", device.discoverySources.join(QStringLiteral(", ")));
-    query.bindValue(":candidate", device.isCandidate ? 1 : 0);
-    query.bindValue(":label", device.userLabel);
-    query.bindValue(":reachability", device.reachabilityStatus);
-    query.bindValue(":checked", device.reachabilityCheckedAt);
-    query.bindValue(":success", device.lastSuccessfulResponseAt);
-    query.bindValue(":interface", device.interfaceName);
-    query.bindValue(":endpoint", device.onvifEndpoint);
-    query.bindValue(":service", device.deviceServiceUrl);
-    query.bindValue(":network", device.networkSummary);
-    query.bindValue(":capabilities", device.capabilities.join(QStringLiteral(", ")));
-    query.bindValue(":ports", device.openPorts.join(QStringLiteral(", ")));
-    query.bindValue(":if_token", device.networkInterfaceToken);
-    query.bindValue(":ipv4", device.ipv4Address);
-    query.bindValue(":mask", device.ipv4SubnetMask);
-    query.bindValue(":gateway", device.ipv4Gateway);
-    query.bindValue(":dns", device.ipv4DnsServer);
-    query.bindValue(":dhcp", device.ipv4DhcpEnabled ? 1 : 0);
-    query.bindValue(":config_known", device.ipv4ConfigurationKnown ? 1 : 0);
-    query.bindValue(":last_seen", device.lastSeenAt);
-    if (!query.exec()) {
-        updateStatus(tr("Inventory save failed: %1").arg(query.lastError().text()));
-        return;
-    }
-    refreshSavedInventory();
-}
-
-void MainWindow::loadInventory()
-{
-    if (deviceTable_) deviceTable_->setRowCount(0);
-}
-
-void MainWindow::refreshSavedInventory()
-{
-    // Saved Inventory has been removed; no historical device list exists.
-}
-
-*/
 
 void MainWindow::addManualDevice()
 {
     QDialog dialog(this);
-    dialog.setWindowTitle(tr("Add camera to inventory"));
+    dialog.setWindowTitle(tr("Add temporary device candidate"));
     dialog.setMinimumWidth(480);
     auto *layout = new QVBoxLayout(&dialog);
     auto *heading = new QLabel(tr("Add a device manually"), &dialog);
     heading->setObjectName(QStringLiteral("sectionTitle"));
     layout->addWidget(heading);
     layout->addWidget(mutedLabel(
-        tr("Use this when a camera is already known on your network but was not found during discovery. Adding it does not test connectivity or verify its identity."),
+        tr("Add an IP candidate to this live session. It is not saved and does not prove that a camera is present or reachable."),
         &dialog));
 
     auto *form = new QFormLayout();
@@ -2893,7 +2563,7 @@ void MainWindow::addManualDevice()
     recordOperation(tr("Manual device entry"), device.ipAddress, tr("Completed"),
                     tr("Manually added to the local inventory; camera identity and reachability are not verified."));
     refreshOperationHistory();
-    updateStatus(tr("Added %1 to inventory. Discovery or a reachability check is still required to verify it.")
+    updateStatus(tr("Added temporary candidate %1 to the current session. Reachability and identity remain unverified.")
                      .arg(device.ipAddress));
 }
 
