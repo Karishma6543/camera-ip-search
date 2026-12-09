@@ -11,7 +11,7 @@ set(CMAKE_AUTORCC ON)
 
 include(CTest)
 
-find_package(Qt6 6.5 REQUIRED COMPONENTS Widgets Network Sql Xml Concurrent WebEngineWidgets)
+find_package(Qt6 6.5 REQUIRED COMPONENTS Widgets Network Xml Concurrent WebEngineWidgets)
 if(BUILD_TESTING)
     find_package(Qt6 6.5 REQUIRED COMPONENTS Test)
 endif()
@@ -42,8 +42,6 @@ set(CAMERA_CORE_SOURCES
     src/core/operation_compatibility.cpp
     src/core/device_identity.h
     src/core/device_identity.cpp
-    src/core/inventory_backup.h
-    src/core/inventory_backup.cpp
     src/oxita_branding.qrc
     src/core/diagnostic_log.h
     src/core/diagnostic_log.cpp
@@ -90,7 +88,7 @@ set(CAMERA_CORE_SOURCES
 
 add_library(camera-core STATIC ${CAMERA_CORE_SOURCES})
 target_include_directories(camera-core PUBLIC src)
-target_link_libraries(camera-core PUBLIC Qt6::Widgets Qt6::Network Qt6::Sql Qt6::Xml Qt6::Concurrent Qt6::WebEngineWidgets)
+target_link_libraries(camera-core PUBLIC Qt6::Widgets Qt6::Network Qt6::Xml Qt6::Concurrent Qt6::WebEngineWidgets)
 
 if(WIN32)
     target_link_libraries(camera-core PUBLIC iphlpapi)
@@ -135,7 +133,6 @@ if(BUILD_TESTING)
     add_camera_test(device-classifier-tests tests/device_classifier_test.cpp)
     add_camera_test(onboarding-state-tests tests/onboarding_state_test.cpp)
     add_camera_test(operation-compatibility-tests tests/operation_compatibility_test.cpp)
-    add_camera_test(inventory-backup-tests tests/inventory_backup_test.cpp)
     add_camera_test(onvif-dns-parser-tests tests/onvif_dns_parser_test.cpp)
     add_camera_test(onvif-service-parser-tests tests/onvif_service_parser_test.cpp)
     add_camera_test(onvif-soap-fault-parser-tests tests/onvif_soap_fault_parser_test.cpp)

@@ -70,7 +70,19 @@ DiscoveryService::DiscoveryService(QObject *parent) : QObject(parent)
     connect(&timeout_, &QTimer::timeout, this, [this] {
         if (!running_) return;
         running_ = false;
-        emit statusChanged(tr("Discovery finished. Found %1 device(s).").arg(devices_.size()));
+        const QDateTime now = QDateTime::currentDateTimeUtc();
+        QStringList expiredIps;
+        for (auto it = devices_.begin(); it != devices_.end();) {
+            const QDateTime lastSeen = QDateTime::fromString(it->lastSeenAt, Qt::ISODateWithMs);
+            if (!lastSeen.isValid() || lastSeen.msecsTo(now) > 20000) {
+                expiredIps << it->ipAddress;
+                it = devices_.erase(it);
+            } else {
+                ++it;
+            }
+        }
+        for (const QString &ip : expiredIps) emit deviceExpired(ip);
+        emit statusChanged(tr("Live discovery cycle finished. %1 device(s) currently responding.").arg(devices_.size()));
         emit finished(devices_.size());
         for (auto &entry : sockets_) {
             if (entry.socket) {
@@ -79,10 +91,16 @@ DiscoveryService::DiscoveryService(QObject *parent) : QObject(parent)
             }
         }
         sockets_.clear();
+        if (continuousSession_) refreshTimer_.start(2000);
+    });
+    refreshTimer_.setSingleShot(true);
+    connect(&refreshTimer_, &QTimer::timeout, this, [this] {
+        if (!continuousSession_ || running_) return;
+        start(activeInterfaceName_, true, true);
     });
 }
 
-bool DiscoveryService::isRunning() const { return running_; }
+bool DiscoveryService::isRunning() const { return running_ || continuousSession_; }
 
 void DiscoveryService::refreshDeviceInfo(const DeviceRecord &device)
 {
@@ -104,11 +122,16 @@ void DiscoveryService::refreshDeviceInfo(const DeviceRecord &device)
     requestOnvifDeviceInformation(device);
 }
 
-void DiscoveryService::start(const QString &interfaceName)
+void DiscoveryService::start(const QString &interfaceName, bool continuous, bool preserveSession)
 {
     if (running_) return;
-    cancelEnrichmentRequests();
-    devices_.clear();
+    refreshTimer_.stop();
+    if (!preserveSession) {
+        cancelEnrichmentRequests();
+        devices_.clear();
+    }
+    activeInterfaceName_ = interfaceName;
+    continuousSession_ = continuous;
     sockets_.clear();
     running_ = true;
     emit statusChanged(tr("Checking active network interfaces…"));
@@ -129,6 +152,10 @@ void DiscoveryService::start(const QString &interfaceName)
 
     if (sockets_.isEmpty()) {
         running_ = false;
+        continuousSession_ = false;
+        refreshTimer_.stop();
+        devices_.clear();
+        emit resultsCleared();
         emit statusChanged(tr("No active IPv4 network interfaces were found."));
         emit finished(0);
         return;
@@ -148,7 +175,10 @@ void DiscoveryService::start(const QString &interfaceName)
 void DiscoveryService::cancel()
 {
     const bool wasRunning = running_;
-    if (!wasRunning && enrichmentReplies_.isEmpty()) return;
+    const bool wasSessionActive = continuousSession_;
+    if (!wasRunning && !wasSessionActive && enrichmentReplies_.isEmpty()) return;
+    refreshTimer_.stop();
+    continuousSession_ = false;
     timeout_.stop();
     running_ = false;
     cancelEnrichmentRequests();
@@ -159,11 +189,14 @@ void DiscoveryService::cancel()
         }
     }
     sockets_.clear();
-    emit statusChanged(wasRunning
-        ? tr("Discovery and device enrichment cancelled.")
+    const int clearedCount = devices_.size();
+    devices_.clear();
+    emit resultsCleared();
+    emit statusChanged(wasRunning || wasSessionActive
+        ? tr("Live discovery stopped; %1 device(s) cleared.").arg(clearedCount)
         : tr("Device enrichment cancelled."));
-    if (wasRunning)
-        emit cancelled(devices_.size());
+    if (wasRunning || wasSessionActive)
+        emit cancelled(clearedCount);
 }
 
 void DiscoveryService::addInterfaceSocket(const QNetworkInterface &interface,
@@ -258,9 +291,11 @@ void DiscoveryService::processDatagram(QUdpSocket *socket)
 
 void DiscoveryService::mergeAndEmit(DeviceRecord device)
 {
+    device.lastSeenAt = QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs);
     QString key = DeviceIdentity::findMatchingKey(devices_, device);
     if (!key.isEmpty()) {
         DeviceRecord merged = DeviceIdentity::mergeObservations(devices_.value(key), device);
+        merged.lastSeenAt = device.lastSeenAt;
         const bool needsOnvifInfo = merged.deviceServiceUrl.isEmpty() &&
                                     !device.deviceServiceUrl.isEmpty();
         if (needsOnvifInfo)

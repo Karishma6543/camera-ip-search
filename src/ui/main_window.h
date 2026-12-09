@@ -4,7 +4,6 @@
 #include <QUrl>
 
 #include <QMainWindow>
-#include <QSqlDatabase>
 #include <QVector>
 
 class QLabel;
@@ -38,10 +37,6 @@ private:
     void updateStatus(const QString &message);
     void updateDeviceSummary();
     void upsertDevice(DeviceRecord device);
-    void initializeInventory();
-    void persistDevice(const DeviceRecord &device);
-    void loadInventory();
-    void refreshSavedInventory();
     void addManualDevice();
     void openSelectedWebInterface();
     QUrl selectedCameraWebUrl() const;
@@ -50,8 +45,6 @@ private:
     DiscoveryService *discovery_{nullptr};
     SubnetScanner *subnetScanner_{nullptr};
     QTableWidget *deviceTable_{nullptr};
-    QTableWidget *savedInventoryTable_{nullptr};
-    QLabel *savedInventoryEmptyState_{nullptr};
     QTableWidget *historyTable_{nullptr};
     QLabel *statusLabel_{nullptr};
     QProgressBar *operationProgress_{nullptr};
@@ -67,7 +60,6 @@ private:
     QComboBox *manufacturerFilter_{nullptr};
     QComboBox *deviceTypeFilter_{nullptr};
     QComboBox *statusFilter_{nullptr};
-    bool loadingInventory_{false};
     int sortColumn_{-1};
     bool sortAscending_{true};
     QLabel *deviceDetailsLabel_{nullptr};
@@ -91,8 +83,8 @@ private:
     QPushButton *initializeSelectedButton_{nullptr};
     QPushButton *openWebButton_{nullptr};
     QPushButton *refreshDeviceButton_{nullptr};
-    QSqlDatabase inventoryDb_;
     QTimer *interfaceRefreshTimer_{nullptr};
+    QTimer *liveExpiryTimer_{nullptr};
     QString interfaceInventoryFingerprint_;
     DeviceRecord pendingCameraVerification_;
     bool pendingCameraVerificationActive_{false};
