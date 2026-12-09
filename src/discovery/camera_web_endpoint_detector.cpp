@@ -45,6 +45,12 @@ QHash<QString, int> probeBatch(const QList<QUrl> &urls, bool useHead)
             --pending;
             if (pending == 0) loop.quit();
         });
+        QObject::connect(reply, &QNetworkReply::metaDataChanged, reply, [reply] {
+            // We only need response headers/status; never download a camera page
+            // or an unexpectedly large body during endpoint detection.
+            if (reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).isValid())
+                reply->abort();
+        });
     }
 
     QObject::connect(&timeout, &QTimer::timeout, &loop, &QEventLoop::quit);
