@@ -432,7 +432,7 @@ void MainWindow::populateInterfaces()
 }
 void MainWindow::buildUi()
 {
-    setWindowTitle(tr("Oxita | Camera Device Manager"));
+    setWindowTitle(tr("Oxita | Camera IP Search"));
     setMinimumSize(1100, 680);
     resize(1440, 900);
 
@@ -483,10 +483,10 @@ void MainWindow::buildUi()
     filterRow->setSpacing(9);
     searchEdit_ = new QLineEdit(toolbar);
     searchEdit_->setObjectName(QStringLiteral("deviceSearch"));
-    searchEdit_->setAccessibleName(tr("Search network inventory"));
+    searchEdit_->setAccessibleName(tr("Search live network devices"));
     searchEdit_->setPlaceholderText(tr("Search devices by IP, name, MAC or model"));
     searchEdit_->setMinimumWidth(235);
-    searchEdit_->setToolTip(tr("Search all inventory fields, including technical details hidden from the compact table."));
+    searchEdit_->setToolTip(tr("Search all fields in the current live scan results."));
     searchEdit_->setClearButtonEnabled(true);
     interfaceSelector_ = new QComboBox(toolbar);
     interfaceSelector_->setObjectName(QStringLiteral("interfaceSelector"));
@@ -531,11 +531,11 @@ void MainWindow::buildUi()
     auto *actionRow = new QHBoxLayout();
     actionRow->setSpacing(8);
     addDeviceButton_ = actionButton(tr("Add device"), toolbar);
-    addDeviceButton_->setToolTip(tr("Manually add a camera or network device to the local inventory."));
+    addDeviceButton_->setToolTip(tr("Add a temporary IP candidate to the current live scan session."));
     addDeviceButton_->setObjectName(QStringLiteral("addDeviceButton"));
     actionRow->addWidget(addDeviceButton_);
     auto *exportButton = actionButton(tr("Export CSV"), toolbar);
-    exportButton->setToolTip(tr("Export live results, or saved inventory when no live results are present, to UTF-8 CSV."));
+    exportButton->setToolTip(tr("Export only devices currently visible in this live scan session to UTF-8 CSV."));
     exportButton->setObjectName(QStringLiteral("exportCsvButton"));
     actionRow->addWidget(exportButton);
     auto *renameButton = actionButton(tr("Rename"), toolbar);
@@ -1059,56 +1059,23 @@ void MainWindow::buildUi()
                "<b>Supported actions</b><br>Camera information, static IPv4 and factory reset depend on the camera's ONVIF support, firmware and account permissions."));
     });
     connect(settings, &QPushButton::clicked, this, [this] {
-        const QString dataDirectory = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
         QDialog dialog(this);
-        dialog.setWindowTitle(tr("Application settings & storage"));
-        dialog.setMinimumWidth(500);
+        dialog.setWindowTitle(tr("Application settings"));
+        dialog.setMinimumWidth(460);
         auto *layout = new QVBoxLayout(&dialog);
-        auto *heading = new QLabel(tr("Local application data"), &dialog);
+        auto *heading = new QLabel(tr("Live-only discovery"), &dialog);
         heading->setObjectName(QStringLiteral("sectionTitle"));
         layout->addWidget(heading);
         layout->addWidget(mutedLabel(
-            tr("The device inventory is stored locally on this computer. Camera credentials are not written to the inventory database."),
+            tr("Discovered devices are held only in memory for the active scan session. No device inventory database, saved inventory or scan history is created. Stopping discovery clears the results."),
             &dialog));
-        const QString databasePath = dataDirectory + QStringLiteral("/inventory.sqlite");
-        const QFileInfo databaseInfo(databasePath);
-        auto *path = new QLabel(dataDirectory, &dialog);
-        path->setWordWrap(true);
-        path->setTextInteractionFlags(Qt::TextSelectableByMouse);
-        path->setStyleSheet(QStringLiteral("background:#1D1D1D;color:#F4F4F4;border:1px solid #626262;border-radius:7px;padding:10px;"));
-        layout->addWidget(path);
-        auto *databaseHeading = new QLabel(tr("Inventory database"), &dialog);
-        databaseHeading->setObjectName(QStringLiteral("sectionTitle"));
-        layout->addWidget(databaseHeading);
-        auto *database = mutedLabel(
-            tr("%1\n%2 · %3")
-                .arg(databasePath,
-                     databaseInfo.exists() ? tr("File present") : tr("Not created yet"),
-                     databaseInfo.exists() ? QLocale().formattedDataSize(databaseInfo.size()) : tr("No stored data")),
-            &dialog);
-        database->setTextInteractionFlags(Qt::TextSelectableByMouse);
-        layout->addWidget(database);
         layout->addWidget(mutedLabel(
-            tr("Application version: %1\nDatabase connection: %2\nSelected scan interface: %3")
+            tr("Application version: %1\nSelected scan interface: %2")
                 .arg(QCoreApplication::applicationVersion(),
-                     inventoryDb_.isOpen() ? tr("Connected") : tr("Unavailable"),
                      interfaceSelector_ ? interfaceSelector_->currentText() : tr("Not selected")),
             &dialog));
         auto *buttons = new QDialogButtonBox(QDialogButtonBox::Close, &dialog);
-        auto *copyPath = buttons->addButton(tr("Copy location"), QDialogButtonBox::ActionRole);
-        auto *openFolder = buttons->addButton(tr("Open data folder"), QDialogButtonBox::ActionRole);
         layout->addWidget(buttons);
-        connect(copyPath, &QPushButton::clicked, &dialog, [dataDirectory] {
-            if (auto *clipboard = QApplication::clipboard()) clipboard->setText(dataDirectory);
-        });
-        connect(openFolder, &QPushButton::clicked, &dialog, [this, dataDirectory] {
-            if (!QDir().mkpath(dataDirectory)) {
-                QMessageBox::warning(this, tr("Storage folder unavailable"),
-                                     tr("Could not create the application data folder."));
-                return;
-            }
-            QDesktopServices::openUrl(QUrl::fromLocalFile(dataDirectory));
-        });
         connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
         dialog.exec();
     });
@@ -1604,75 +1571,6 @@ QWidget *MainWindow::makeMaintenanceTab(QWidget *parent)
         firmwarePanel));
     devicePageLayout->addWidget(firmwarePanel);
 
-    auto *backupPanel = panel(tr("Inventory backup & recovery"), storageContent);
-    auto *backupLayout = new QVBoxLayout(backupPanel);
-    backupLayout->addWidget(mutedLabel(
-        tr("Create a consistent SQLite snapshot or restore a previously validated backup. Restoring keeps a separate pre-restore recovery snapshot beside the active inventory."),
-        backupPanel));
-    auto *backupActions = new QHBoxLayout();
-    auto *backupButton = actionButton(tr("Back up inventory"), backupPanel);
-    backupButton->setObjectName(QStringLiteral("backupInventoryButton"));
-    auto *restoreButton = actionButton(tr("Restore inventory"), backupPanel);
-    restoreButton->setObjectName(QStringLiteral("restoreInventoryButton"));
-    backupActions->addWidget(backupButton);
-    backupActions->addWidget(restoreButton);
-    backupActions->addStretch();
-    backupLayout->addLayout(backupActions);
-    storagePageLayout->addWidget(backupPanel);
-
-    connect(backupButton, &QPushButton::clicked, this, [this] {
-        if (!inventoryDb_.isOpen()) {
-            QMessageBox::warning(this, tr("Inventory unavailable"),
-                                 tr("The local inventory database is not open."));
-            return;
-        }
-        const QString path = QFileDialog::getSaveFileName(
-            this, tr("Back up device inventory"), QStringLiteral("oxita-device-inventory.sqlite"),
-            tr("SQLite database (*.sqlite *.db)"));
-        if (path.isEmpty()) return;
-        QString error;
-        if (!InventoryBackup::create(inventoryDb_, path, &error)) {
-            QMessageBox::warning(this, tr("Inventory backup failed"), error);
-            return;
-        }
-        recordOperation(tr("Inventory backup"), path, tr("Completed"),
-                        tr("A consistent SQLite backup was created and integrity-checked."));
-        refreshOperationHistory();
-        QMessageBox::information(this, tr("Backup created"),
-                                 tr("The inventory backup was created and validated successfully."));
-    });
-    connect(restoreButton, &QPushButton::clicked, this, [this] {
-        if (!inventoryDb_.isOpen()) {
-            QMessageBox::warning(this, tr("Inventory unavailable"),
-                                 tr("The local inventory database is not open."));
-            return;
-        }
-        const QString path = QFileDialog::getOpenFileName(
-            this, tr("Restore device inventory"), QString(),
-            tr("SQLite database (*.sqlite *.db)"));
-        if (path.isEmpty()) return;
-        const auto answer = QMessageBox::warning(
-            this, tr("Confirm inventory restore"),
-            tr("Replace the current device inventory with the selected backup? A separate recovery snapshot of the current database will be kept beside it."),
-            QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel);
-        if (answer != QMessageBox::Yes) return;
-        QString error;
-        if (!InventoryBackup::restore(inventoryDb_, path, &error)) {
-            QMessageBox::critical(this, tr("Inventory restore failed"), error);
-            return;
-        }
-        if (deviceTable_) deviceTable_->setRowCount(0);
-        loadInventory();
-        refreshOperationHistory();
-        updateDeviceSummary();
-        updateSelectedDevicePanel();
-        recordOperation(tr("Inventory restore"), path, tr("Completed"),
-                        tr("Validated backup restored; pre-restore snapshot retained beside the database."));
-        refreshOperationHistory();
-        QMessageBox::information(this, tr("Inventory restored"),
-                                 tr("The backup was restored successfully. The previous inventory is retained as a recovery snapshot."));
-    });
-
     connect(findChild<QPushButton *>(QStringLiteral("deleteSavedInventoryButton")), &QPushButton::clicked, this, [this] {
         if (!inventoryDb_.isOpen() || !savedInventoryTable_) return;
         const auto rows = savedInventoryTable_->selectionModel()->selectedRows();
@@ -2027,11 +1925,6 @@ void MainWindow::refreshOperationHistory()
 
 void MainWindow::exportDiagnosticBundle()
 {
-    if (!inventoryDb_.isOpen()) {
-        QMessageBox::warning(this, tr("Diagnostics unavailable"),
-            tr("The local inventory database is unavailable, so a support bundle cannot be created."));
-        return;
-    }
     const auto answer = QMessageBox::warning(this, tr("Export diagnostic bundle"),
         tr("The bundle includes OS/application details, selected interface addresses and recent operation history. "
            "It excludes the inventory database, passwords and ONVIF interface tokens. Review the file before sharing it."),
@@ -2077,21 +1970,17 @@ void MainWindow::exportDiagnosticBundle()
                    << entry.ip().toString() << "/" << entry.prefixLength() << "\n";
         }
     }
-    stream << "\nINVENTORY SUMMARY\n";
-    QSqlQuery countQuery(inventoryDb_);
-    if (countQuery.exec(QStringLiteral("SELECT COUNT(*) FROM devices")) && countQuery.next())
-        stream << "Devices: " << countQuery.value(0).toInt() << "\n";
-    stream << "\nRECENT OPERATIONS (MAX 250)\n";
-    QSqlQuery history(inventoryDb_);
-    if (history.exec(QStringLiteral(
-        "SELECT occurred_at,operation,target,outcome,details "
-        "FROM operation_history ORDER BY id DESC LIMIT 250"))) {
-        while (history.next()) {
-            stream << history.value(0).toString() << " | "
-                   << history.value(1).toString() << " | "
-                   << history.value(2).toString() << " | "
-                   << history.value(3).toString() << " | "
-                   << history.value(4).toString() << "\n";
+    stream << "\nLIVE SESSION SUMMARY\n";
+    stream << "Devices currently displayed: " << (deviceTable_ ? deviceTable_->rowCount() : 0) << "\n";
+    stream << "\nRECENT OPERATIONS (CURRENT PROCESS ONLY)\n";
+    if (historyTable_) {
+        for (int row = 0; row < historyTable_->rowCount(); ++row) {
+            QStringList values;
+            for (int column = 0; column < historyTable_->columnCount(); ++column) {
+                const auto *item = historyTable_->item(row, column);
+                values << (item ? item->text() : QString());
+            }
+            stream << values.join(QStringLiteral(" | ")) << "\n";
         }
     }
     stream.flush();
