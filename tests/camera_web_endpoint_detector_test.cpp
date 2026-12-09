@@ -8,6 +8,7 @@ class CameraWebEndpointDetectorTest final : public QObject
 private slots:
     void prefersHttpsAndAcceptsAuthenticationChallenges();
     void probesObservedNonStandardPorts();
+    void detectsHttpsOnObservedCustomPort();
     void rejectsUnsafeHostAddresses();
     void returnsNoEndpointWhenNoHttpServiceResponds();
 };
@@ -35,6 +36,18 @@ void CameraWebEndpointDetectorTest::probesObservedNonStandardPorts()
     QVERIFY(result.has_value());
     QCOMPARE(result->url.port(), 12345);
     QCOMPARE(result->statusCode, 404);
+}
+
+void CameraWebEndpointDetectorTest::detectsHttpsOnObservedCustomPort()
+{
+    CameraWebEndpointDetector detector([](const QUrl &url) {
+        return url.scheme() == QStringLiteral("https") && url.port() == 9443 ? 200 : 0;
+    });
+    const auto result = detector.detect(QStringLiteral("192.168.1.20"),
+                                        {QStringLiteral("9443")});
+    QVERIFY(result.has_value());
+    QCOMPARE(result->url.scheme(), QStringLiteral("https"));
+    QCOMPARE(result->url.port(), 9443);
 }
 
 void CameraWebEndpointDetectorTest::rejectsUnsafeHostAddresses()
