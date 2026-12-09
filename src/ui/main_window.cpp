@@ -161,8 +161,6 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
     subnetScanner_ = new SubnetScanner(this);
     reachabilityChecker_ = new ReachabilityChecker(this);
     buildUi();
-    initializeInventory();
-    loadInventory();
     refreshOperationHistory();
     populateInterfaces();
     updateLocalNetworkSummary();
@@ -171,8 +169,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
     interfaceRefreshTimer_->setInterval(3000);
     connect(interfaceRefreshTimer_, &QTimer::timeout, this, &MainWindow::populateInterfaces);
     interfaceRefreshTimer_->start();
-    if (inventoryDb_.isOpen())
-        updateStatus(tr("Ready — choose a local interface to scan your subnet."));
+    updateStatus(tr("Ready — choose a local interface to discover currently connected devices."));
     connect(discovery_, &DiscoveryService::deviceFound, this, [this](const DeviceRecord &device) {
         upsertDevice(device);
         if (!pendingCameraVerificationActive_ || pendingCameraIdentityMatched_) return;
@@ -361,13 +358,6 @@ MainWindow::~MainWindow()
     if (discovery_) discovery_->cancel();
     if (subnetScanner_) subnetScanner_->cancel();
     if (reachabilityChecker_) reachabilityChecker_->cancel();
-    if (inventoryDb_.isOpen()) {
-        recordOperation(tr("Application shutdown"), QString(), tr("Completed"),
-                        tr("Active network operations were asked to cancel during shutdown"));
-        inventoryDb_.close();
-    }
-    inventoryDb_ = QSqlDatabase();
-    QSqlDatabase::removeDatabase(QStringLiteral("camera_inventory"));
 }
 
 void MainWindow::populateInterfaces()
@@ -684,46 +674,6 @@ void MainWindow::buildUi()
     liveLayout->addWidget(deviceTable_, 1);
     resultTabs->addTab(livePage, tr("Live Scan Results"));
 
-    auto *savedPage = new QWidget(resultTabs);
-    auto *savedLayout = new QVBoxLayout(savedPage);
-    savedLayout->setContentsMargins(0, 6, 0, 0);
-    auto *savedToolbar = new QHBoxLayout();
-    savedToolbar->addWidget(mutedLabel(
-        tr("Historical records are stored locally and are never treated as live scan results."), savedPage), 1);
-    auto *retention = new QComboBox(savedPage);
-    retention->setObjectName(QStringLiteral("savedInventoryRetention"));
-    retention->addItem(tr("Keep forever"), 0);
-    retention->addItem(tr("Keep 30 days"), 30);
-    retention->addItem(tr("Keep 90 days"), 90);
-    retention->addItem(tr("Keep 1 year"), 365);
-    auto *applyRetention = actionButton(tr("Apply retention"), savedPage);
-    applyRetention->setObjectName(QStringLiteral("applyInventoryRetentionButton"));
-    auto *deleteSelected = actionButton(tr("Delete selected"), savedPage);
-    deleteSelected->setObjectName(QStringLiteral("deleteSavedInventoryButton"));
-    auto *clearSaved = actionButton(tr("Clear saved inventory"), savedPage);
-    clearSaved->setObjectName(QStringLiteral("clearSavedInventoryButton"));
-    savedToolbar->addWidget(retention);
-    savedToolbar->addWidget(applyRetention);
-    savedToolbar->addWidget(deleteSelected);
-    savedToolbar->addWidget(clearSaved);
-    savedLayout->addLayout(savedToolbar);
-    savedInventoryEmptyState_ = new QLabel(tr("No saved devices yet. Devices appear here after discovery or manual inventory entry."), savedPage);
-    savedInventoryEmptyState_->setObjectName(QStringLiteral("savedInventoryEmptyState"));
-    savedInventoryEmptyState_->setAlignment(Qt::AlignCenter);
-    savedInventoryEmptyState_->setWordWrap(true);
-    savedLayout->addWidget(savedInventoryEmptyState_);
-    savedInventoryTable_ = new QTableWidget(0, 7, savedPage);
-    savedInventoryTable_->setObjectName(QStringLiteral("savedInventoryTable"));
-    savedInventoryTable_->setHorizontalHeaderLabels({tr("IP ADDRESS"), tr("DEVICE NAME"), tr("MANUFACTURER"), tr("MODEL"), tr("MAC ADDRESS"), tr("LAST SEEN (UTC)"), tr("STATUS")});
-    savedInventoryTable_->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
-    savedInventoryTable_->verticalHeader()->setVisible(false);
-    savedInventoryTable_->setSelectionBehavior(QAbstractItemView::SelectRows);
-    savedInventoryTable_->setSelectionMode(QAbstractItemView::ExtendedSelection);
-    savedInventoryTable_->setEditTriggers(QAbstractItemView::NoEditTriggers);
-    savedInventoryTable_->setAlternatingRowColors(true);
-    savedInventoryTable_->setShowGrid(false);
-    savedLayout->addWidget(savedInventoryTable_, 1);
-    resultTabs->addTab(savedPage, tr("Saved Inventory"));
     leftLayout->addWidget(resultTabs, 1);
 
     auto *workspaceNavigation = new QFrame(central);
@@ -2052,47 +2002,27 @@ QWidget *MainWindow::makeHistoryTab(QWidget *parent)
 void MainWindow::recordOperation(const QString &operation, const QString &target,
                                  const QString &outcome, const QString &details)
 {
-    if (!inventoryDb_.isOpen()) return;
+    if (!historyTable_) return;
     const auto safe = [](QString value) {
         return DiagnosticLog::redactSensitiveData(value).left(2000);
     };
-    QSqlQuery query(inventoryDb_);
-    query.prepare(QStringLiteral(
-        "INSERT INTO operation_history (occurred_at,operation,target,outcome,details) "
-        "VALUES (:time,:operation,:target,:outcome,:details)"));
-    query.bindValue(":time", QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs));
-    query.bindValue(":operation", safe(operation));
-    query.bindValue(":target", safe(target));
-    query.bindValue(":outcome", safe(outcome));
-    query.bindValue(":details", safe(details));
-    if (!query.exec()) {
-        updateStatus(tr("Could not record operation history: %1").arg(query.lastError().text()));
-        return;
+    const QStringList values{
+        QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs),
+        safe(operation), safe(target), safe(outcome), safe(details)
+    };
+    historyTable_->insertRow(0);
+    for (int column = 0; column < values.size(); ++column) {
+        auto *item = new QTableWidgetItem(values.at(column));
+        item->setToolTip(item->text());
+        historyTable_->setItem(0, column, item);
     }
-    QSqlQuery retention(inventoryDb_);
-    retention.exec(QStringLiteral("DELETE FROM operation_history WHERE id NOT IN (SELECT id FROM operation_history ORDER BY id DESC LIMIT 1000)"));
+    while (historyTable_->rowCount() > 250)
+        historyTable_->removeRow(historyTable_->rowCount() - 1);
 }
 
 void MainWindow::refreshOperationHistory()
 {
-    if (!historyTable_ || !inventoryDb_.isOpen()) return;
-    QSqlQuery query(inventoryDb_);
-    if (!query.exec(QStringLiteral(
-        "SELECT occurred_at,operation,target,outcome,details "
-        "FROM operation_history ORDER BY id DESC LIMIT 250"))) {
-        updateStatus(tr("Could not load operation history: %1").arg(query.lastError().text()));
-        return;
-    }
-    historyTable_->setRowCount(0);
-    while (query.next()) {
-        const int row = historyTable_->rowCount();
-        historyTable_->insertRow(row);
-        for (int column = 0; column < 5; ++column) {
-            auto *item = new QTableWidgetItem(query.value(column).toString());
-            item->setToolTip(item->text());
-            historyTable_->setItem(row, column, item);
-        }
-    }
+    // Operation history is displayed from the current process memory only.
 }
 
 void MainWindow::exportDiagnosticBundle()
@@ -2718,11 +2648,16 @@ void MainWindow::upsertDevice(DeviceRecord device)
         updateDeviceDetailsProfile(row);
         updateSelectedDevicePanel();
     }
-    if (!loadingInventory_) persistDevice(device);
 }
 
 void MainWindow::initializeInventory()
 {
+    // Device discovery is intentionally session-only. No database is opened.
+    updateStatus(tr("Live-only mode — discovered devices are kept in memory and cleared when scanning stops."));
+}
+
+/* REMOVED_PERSISTENCE_IMPLEMENTATION
+
     const QString directory = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
     if (!QDir().mkpath(directory)) {
         updateStatus(tr("Local inventory unavailable; devices remain session-only."));
@@ -2882,8 +2817,16 @@ void MainWindow::initializeInventory()
     }
 }
 
+*/
+
 void MainWindow::persistDevice(const DeviceRecord &device)
 {
+    Q_UNUSED(device);
+    // Deliberately no persistence in live-only mode.
+}
+
+/* REMOVED_DEVICE_DATABASE_IMPLEMENTATION
+
     if (!inventoryDb_.isOpen() || device.ipAddress.isEmpty()) return;
     QString key = !device.macAddress.isEmpty() ? device.macAddress : device.ipAddress;
     // Keep the original SQLite primary key when a later discovery source adds
@@ -2961,48 +2904,15 @@ void MainWindow::persistDevice(const DeviceRecord &device)
 
 void MainWindow::loadInventory()
 {
-    // Historical records are shown only in Saved Inventory. Never hydrate the
-    // live table from SQLite during application startup.
-    refreshSavedInventory();
+    if (deviceTable_) deviceTable_->setRowCount(0);
 }
 
 void MainWindow::refreshSavedInventory()
 {
-    if (!savedInventoryTable_) return;
-    savedInventoryTable_->setRowCount(0);
-    if (!inventoryDb_.isOpen()) {
-        if (savedInventoryEmptyState_) savedInventoryEmptyState_->show();
-        return;
-    }
-    QSqlQuery query(inventoryDb_);
-    if (!query.exec(QStringLiteral(
-            "SELECT device_key,ip,user_label,manufacturer,model,mac,last_seen,is_candidate "
-            "FROM devices ORDER BY COALESCE(NULLIF(last_seen,''),created_at) DESC"))) {
-        updateStatus(tr("Could not load saved inventory: %1").arg(query.lastError().text()));
-        return;
-    }
-    while (query.next()) {
-        const int row = savedInventoryTable_->rowCount();
-        savedInventoryTable_->insertRow(row);
-        const QString label = query.value(2).toString();
-        const QString lastSeen = query.value(6).toString();
-        const QStringList values{
-            query.value(1).toString(),
-            label.isEmpty() ? (query.value(7).toBool() ? tr("Unverified candidate") : tr("—")) : label,
-            query.value(3).toString(), query.value(4).toString(), query.value(5).toString(),
-            lastSeen.isEmpty() ? tr("Not observed") : lastSeen,
-            lastSeen.isEmpty() ? tr("Not verified") : tr("Stale — historical")
-        };
-        for (int column = 0; column < values.size(); ++column) {
-            auto *item = new QTableWidgetItem(values.at(column));
-            if (column == 0) item->setData(Qt::UserRole, query.value(0).toString());
-            savedInventoryTable_->setItem(row, column, item);
-        }
-    }
-    const bool empty = savedInventoryTable_->rowCount() == 0;
-    if (savedInventoryEmptyState_) savedInventoryEmptyState_->setVisible(empty);
-    savedInventoryTable_->setVisible(!empty);
+    // Saved Inventory has been removed; no historical device list exists.
 }
+
+*/
 
 void MainWindow::addManualDevice()
 {
@@ -3073,8 +2983,7 @@ void MainWindow::addManualDevice()
     device.model = modelEdit->text().trimmed();
     device.discoverySources << QStringLiteral("Manual");
     device.activationState = QStringLiteral("Unknown");
-    persistDevice(device);
-    refreshSavedInventory();
+    upsertDevice(device);
     recordOperation(tr("Manual device entry"), device.ipAddress, tr("Completed"),
                     tr("Manually added to the local inventory; camera identity and reachability are not verified."));
     refreshOperationHistory();
@@ -3177,18 +3086,7 @@ void MainWindow::editSelectedLabel()
     if (dialog.exec() != QDialog::Accepted) return;
     const QString label = nameEdit->text().trimmed();
     if (deviceTable_->item(row, 2)) deviceTable_->item(row, 2)->setText(label);
-    const QString ip = deviceTable_->item(row, 1) ? deviceTable_->item(row, 1)->text() : QString();
-    const QString mac = deviceTable_->item(row, 5) ? deviceTable_->item(row, 5)->text() : QString();
-    if (inventoryDb_.isOpen()) {
-        QSqlQuery query(inventoryDb_);
-        query.prepare(QStringLiteral("UPDATE devices SET user_label=:label WHERE device_key=:key"));
-        query.bindValue(":label", label);
-        query.bindValue(":key", !mac.isEmpty() ? mac : ip);
-        if (!query.exec()) updateStatus(tr("Could not save device name: %1").arg(query.lastError().text()));
-        else updateStatus(tr("Device name saved."));
-    } else {
-        updateStatus(tr("Name changed for this session only; local inventory storage is unavailable."));
-    }
+    updateStatus(tr("Device name changed for this live scan session only."));
     applyFilters();
 }
 
