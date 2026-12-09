@@ -170,6 +170,23 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
     connect(interfaceRefreshTimer_, &QTimer::timeout, this, &MainWindow::populateInterfaces);
     interfaceRefreshTimer_->start();
     updateStatus(tr("Ready — choose a local interface to discover currently connected devices."));
+    connect(discovery_, &DiscoveryService::resultsCleared, this, [this] {
+        if (deviceTable_) deviceTable_->setRowCount(0);
+        updateDeviceSummary();
+        updateSelectedDevicePanel();
+        if (selectedDeviceSummary_) selectedDeviceSummary_->clear();
+    });
+    connect(discovery_, &DiscoveryService::deviceExpired, this, [this](const QString &ipAddress) {
+        if (!deviceTable_) return;
+        for (int row = deviceTable_->rowCount() - 1; row >= 0; --row) {
+            const auto *ip = deviceTable_->item(row, 1);
+            if (ip && ip->text().compare(ipAddress, Qt::CaseInsensitive) == 0)
+                deviceTable_->removeRow(row);
+        }
+        updateDeviceSummary();
+        applyFilters();
+        updateSelectedDevicePanel();
+    });
     connect(discovery_, &DiscoveryService::deviceFound, this, [this](const DeviceRecord &device) {
         upsertDevice(device);
         if (!pendingCameraVerificationActive_ || pendingCameraIdentityMatched_) return;
@@ -289,13 +306,13 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
             ++pendingCameraVerificationGeneration_;
             updateStatus(tr("Post-setup discovery was cancelled. Camera initialization remains unverified."));
         } else {
-            updateStatus(tr("Discovery cancelled — %1 device(s) retained.").arg(count));
+            updateStatus(tr("Discovery stopped — %1 live device(s) cleared.").arg(count));
         }
     });
     connect(discovery_, &DiscoveryService::finished, this, [this](int count) {
-        scanButton_->setText(tr("Discover cameras"));
+        scanButton_->setText(discovery_->isRunning() ? tr("Stop discovery") : tr("Discover cameras"));
         scanButton_->setEnabled(true);
-        subnetScanButton_->setEnabled(true);
+        subnetScanButton_->setEnabled(!discovery_->isRunning());
         if (operationProgress_) operationProgress_->hide();
         updateDeviceSummary();
         recordOperation(tr("Discovery"), interfaceSelector_ ? interfaceSelector_->currentText() : QString(), tr("Completed"), tr("%1 device(s) reported").arg(count));
@@ -875,7 +892,7 @@ void MainWindow::buildUi()
                 operationProgress_->setFormat(tr("Discovering cameras…"));
                 operationProgress_->show();
             }
-            discovery_->start(interfaceSelector_->currentData().toString());
+            discovery_->start(interfaceSelector_->currentData().toString(), true);
         }
     });
     connect(subnetScanButton_, &QPushButton::clicked, this, [this] {
