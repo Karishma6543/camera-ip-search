@@ -88,6 +88,7 @@ private:
     bool bulkIpv4Running_{false};
     bool bulkIpv4PreflightRunning_{false};
     QPushButton *addDeviceButton_{nullptr};
+    QPushButton *initializeSelectedButton_{nullptr};
     QPushButton *openWebButton_{nullptr};
     QPushButton *refreshDeviceButton_{nullptr};
     QSqlDatabase inventoryDb_;

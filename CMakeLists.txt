@@ -49,6 +49,8 @@ set(CAMERA_CORE_SOURCES
     src/core/diagnostic_log.cpp
     src/firmware/firmware_package_validator.h
     src/firmware/firmware_package_validator.cpp
+    src/discovery/camera_web_endpoint_detector.h
+    src/discovery/camera_web_endpoint_detector.cpp
     src/discovery/discovery_service.h
     src/discovery/onvif_probe_builder.h
     src/discovery/onvif_probe_builder.cpp
@@ -129,6 +131,7 @@ if(BUILD_TESTING)
     add_camera_test(reachability-checker-tests tests/reachability_checker_test.cpp)
     add_camera_test(device-identity-tests tests/device_identity_test.cpp)
     add_camera_test(camera-browser-policy-tests tests/camera_browser_policy_test.cpp)
+    add_camera_test(camera-web-endpoint-detector-tests tests/camera_web_endpoint_detector_test.cpp)
     add_camera_test(device-classifier-tests tests/device_classifier_test.cpp)
     add_camera_test(onboarding-state-tests tests/onboarding_state_test.cpp)
     add_camera_test(operation-compatibility-tests tests/operation_compatibility_test.cpp)
