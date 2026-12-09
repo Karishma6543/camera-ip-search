@@ -29,7 +29,7 @@ void CameraWebEndpointDetectorTest::prefersHttpsAndAcceptsAuthenticationChalleng
 void CameraWebEndpointDetectorTest::probesObservedNonStandardPorts()
 {
     CameraWebEndpointDetector detector([](const QUrl &url) {
-        return url.port() == 12345 ? 404 : 0;
+        return url.scheme() == QStringLiteral("http") && url.port() == 12345 ? 404 : 0;
     });
     const auto result = detector.detect(QStringLiteral("192.168.1.20"),
                                         {QStringLiteral("12345")});
