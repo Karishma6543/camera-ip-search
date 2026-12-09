@@ -161,6 +161,30 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
     refreshOperationHistory();
     populateInterfaces();
     updateLocalNetworkSummary();
+    liveExpiryTimer_ = new QTimer(this);
+    liveExpiryTimer_->setObjectName(QStringLiteral("liveDeviceExpiryTimer"));
+    liveExpiryTimer_->setInterval(5000);
+    connect(liveExpiryTimer_, &QTimer::timeout, this, [this] {
+        if (!deviceTable_) return;
+        const QDateTime now = QDateTime::currentDateTimeUtc();
+        bool removed = false;
+        for (int row = deviceTable_->rowCount() - 1; row >= 0; --row) {
+            const auto *ip = deviceTable_->item(row, 1);
+            const QDateTime lastSeen = ip
+                ? QDateTime::fromString(ip->data(Qt::UserRole + 19).toString(), Qt::ISODateWithMs)
+                : QDateTime{};
+            if (!lastSeen.isValid() || lastSeen.msecsTo(now) > 20000) {
+                deviceTable_->removeRow(row);
+                removed = true;
+            }
+        }
+        if (removed) {
+            updateDeviceSummary();
+            applyFilters();
+            updateSelectedDevicePanel();
+        }
+    });
+    liveExpiryTimer_->start();
     interfaceRefreshTimer_ = new QTimer(this);
     interfaceRefreshTimer_->setObjectName(QStringLiteral("interfaceRefreshTimer"));
     interfaceRefreshTimer_->setInterval(3000);
@@ -2331,6 +2355,7 @@ void MainWindow::upsertDevice(DeviceRecord device)
             device.lastSuccessfulResponseAt = device.lastSeenAt;
         }
     }
+    device.lastSeenAt = QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs);
     if (row >= 0) {
         DeviceRecord existing;
         const auto *ipItem = deviceTable_->item(row, 1);
