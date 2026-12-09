@@ -1,6 +1,9 @@
 #include "camera_web_endpoint_detector.h"
 
 #include <QEventLoop>
+#include <QHash>
+#include <QSet>
+#include <QAbstractSocket>
 #include <QHostAddress>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
