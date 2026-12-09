@@ -26,7 +26,7 @@ class DiscoveryService final : public QObject
 public:
     explicit DiscoveryService(QObject *parent = nullptr);
     // Empty selects every eligible interface; a non-empty name scopes discovery to one interface.
-    void start(const QString &interfaceName = QString());
+    void start(const QString &interfaceName = QString(), bool continuous = false, bool preserveSession = false);
     void cancel();
     bool isRunning() const;
     void refreshDeviceInfo(const DeviceRecord &device);
@@ -42,6 +42,8 @@ signals:
     void statusChanged(const QString &message);
     void finished(int deviceCount);
     void cancelled(int deviceCount);
+    void resultsCleared();
+    void deviceExpired(const QString &ipAddress);
     void authenticationRequested(QAuthenticator *authenticator);
     void networkConfigurationFinished(const DeviceRecord &device, bool verified,
                                       const QString &message);
@@ -84,12 +86,15 @@ private:
     QList<QPointer<QNetworkReply>> enrichmentReplies_;
     QHash<QString, DeviceRecord> devices_;
     QTimer timeout_;
+    QTimer refreshTimer_;
+    QString activeInterfaceName_;
     QNetworkAccessManager networkManager_;
     QHash<QString, QPair<QString, QString>> wsseCredentials_;
     QSet<QString> wssePromptedHosts_;
     QSet<QString> wsseRetriedOperations_;
     AdapterRegistry adapterRegistry_;
     bool running_{false};
+    bool continuousSession_{false};
     quint32 sequence_{0};
     quint64 enrichmentGeneration_{0};
 };
