@@ -2318,7 +2318,7 @@ void MainWindow::upsertDevice(DeviceRecord device)
             break;
         }
     }
-    if (!loadingInventory_) {
+    {
         const bool observedOnNetwork = device.isCandidate ||
             device.discoverySources.contains(QStringLiteral("ONVIF WS-Discovery")) ||
             device.discoverySources.contains(QStringLiteral("ONVIF GetDeviceInformation")) ||
