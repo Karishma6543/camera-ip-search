@@ -84,6 +84,7 @@ private:
     QPushButton *openWebButton_{nullptr};
     QPushButton *refreshDeviceButton_{nullptr};
     QTimer *interfaceRefreshTimer_{nullptr};
+    QTimer *liveExpiryTimer_{nullptr};
     QString interfaceInventoryFingerprint_;
     DeviceRecord pendingCameraVerification_;
     bool pendingCameraVerificationActive_{false};
