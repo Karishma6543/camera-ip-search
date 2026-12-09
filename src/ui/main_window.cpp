@@ -239,7 +239,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
         }
         authenticator->setUser(username);
         authenticator->setPassword(password);
-        updateStatus(tr("Credentials supplied for this application session; they are not saved in inventory or to disk."));
+        updateStatus(tr("Credentials are held for this application session only and are not saved to disk."));
     });
     connect(discovery_, &DiscoveryService::maintenanceOperationFinished, this,
             [this](const DeviceRecord &device, const QString &operation, bool succeeded,
@@ -1035,7 +1035,7 @@ void MainWindow::buildUi()
             ++exported;
         }
         file.close();
-        recordOperation(tr("Inventory export"), QFileInfo(path).fileName(), tr("Completed"), tr("%1 device(s) exported").arg(exported));
+        recordOperation(tr("Live scan export"), QFileInfo(path).fileName(), tr("Completed"), tr("%1 device(s) exported").arg(exported));
         refreshOperationHistory();
         updateStatus(tr("Exported %1 device(s) to %2.").arg(exported).arg(QFileInfo(path).fileName()));
     });
@@ -1315,7 +1315,7 @@ QWidget *MainWindow::makeMaintenanceTab(QWidget *parent)
         mode->addItem(tr("Soft — restore user configuration defaults"), QStringLiteral("Soft"));
         mode->addItem(tr("Hard — restore factory defaults"), QStringLiteral("Hard"));
         auto *warning = mutedLabel(
-            tr("This request is sent to the camera, not just removed from this inventory. The camera may reboot, erase users/settings, disable network services or return to a different IP address. The result depends on the camera firmware and account permissions. Make sure you have physical/network recovery access."),
+            tr("This request is sent to the camera, not just removed from the current live results. The camera may reboot, erase users/settings, disable network services or return to a different IP address. The result depends on the camera firmware and account permissions. Make sure you have physical/network recovery access."),
             &dialog);
         warning->setStyleSheet(QStringLiteral("color:#FFD8DD;background:#3A2229;border:1px solid #75404A;border-radius:7px;padding:10px;"));
         form->addRow(tr("Target camera"), target);
@@ -1500,7 +1500,7 @@ QWidget *MainWindow::makeMaintenanceTab(QWidget *parent)
             for (const QModelIndex &index : deviceTable_->selectionModel()->selectedRows()) rows.append(index.row());
         }
         if (rows.size() < 2) {
-            QMessageBox::information(this, tr("Bulk IPv4 configuration"), tr("Check at least two cameras in the first inventory column, or select at least two rows."));
+            QMessageBox::information(this, tr("Bulk IPv4 configuration"), tr("Check at least two cameras in the first column, or select at least two rows."));
             return;
         }
         QDialog dialog(this);
