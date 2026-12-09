@@ -14,7 +14,7 @@ The application must not claim universal activation support merely because a cam
 The user-facing contract is browser-like: selecting a discovered camera and pressing **Initialize** must take the user into that camera's own setup experience inside Oxita, without requiring the user to choose a manufacturer or model.
 
 - [x] Add a single **Initialize device** action to the selected-device action panel and discovery toolbar. The toolbar action enables only after a live discovered/manual candidate is selected; it is not available for stale saved-inventory records.
-- [ ] Complete safe, bounded HTTP/HTTPS endpoint validation. Current slice uses the selected camera address and observed TCP ports 443/8443/8080/8000 to choose an initial scheme; it does not yet prove that the open port serves HTTP.
+- [ ] Complete safe, bounded HTTP/HTTPS endpoint validation. A bounded Qt Network detector now probes HTTPS and HTTP on common and observed ports, uses HEAD with a one-byte-range GET fallback, disables redirects, preserves TLS validation, and has deterministic unit tests; CI and runtime validation are pending.
 - [x] Prefer HTTPS when a TCP scan observed port 443 or 8443 and provide an explicit HTTP/HTTPS switch; TLS certificate validation is not bypassed. Actual HTTPS endpoint validation remains pending.
 - [x] Embed the camera's web UI in an in-app browser surface with navigation, back/forward, reload, loading/error states, visible/editable camera address and custom port (same host only).
 - [x] Keep the user inside the Oxita workflow; the Initialize action opens the in-app browser rather than silently launching an external browser.
@@ -27,7 +27,7 @@ The user-facing contract is browser-like: selecting a discovered camera and pres
 - [ ] Complete address-change recovery: strong identity matching can recognize the same camera at a new address when discovery reports it, but guided reconnection when the new address is unreachable or on another subnet remains pending.
 - [ ] Keep browser-page success separate from verified device initialization; only mark Initialized/Ready after supported evidence confirms it.
 - [x] Select Qt WebEngine as the embedded browser implementation; add the module to build and release CI. (Runtime packaging/security/license/binary-size validation remains pending.)
-- [ ] Complete browser integration tests and simulated camera pages for initialized, activation-required, login-required and unsupported cases. Unit tests currently cover same-host navigation/resource policy, custom HTTP/HTTPS ports, invalid ports and cross-host/credential URL rejection.
+- [ ] Complete browser integration tests and simulated camera pages for initialized, activation-required, login-required and unsupported cases. Existing policy tests cover same-host navigation/resource policy; endpoint-detector tests cover HTTPS preference, observed custom ports, unsafe hosts and no-response cases. Full browser-page integration remains pending.
 - [ ] Add physical tests against multiple camera web interfaces, including CP PLUS and Prama, and record model/firmware/browser compatibility separately.
 
 **Important boundary:** a browser-like in-app setup page is the universal user experience, not a universal vendor activation protocol. A camera's own web page remains responsible for its proprietary activation behavior. Some legacy camera pages may depend on browser plugins or TLS behavior that a modern embedded browser cannot support; Oxita must disclose that limitation rather than claim universal compatibility.
