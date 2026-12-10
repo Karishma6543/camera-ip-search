@@ -2512,6 +2512,8 @@ void MainWindow::upsertDevice(DeviceRecord device)
     deviceTable_->setItem(row, 0, check);
     const auto *previousIpItem = deviceTable_->item(row, 1);
     auto *ipItem = new QTableWidgetItem(device.ipAddress);
+    // Keep scanned IPv4 addresses readable even if a platform palette overrides the table text colour.
+    ipItem->setForeground(QColor(QStringLiteral("#F4F4F4")));
     const auto keepExistingWhenEmpty = [previousIpItem, ipItem](int role, const QString &incoming) {
         const QString value = incoming.isEmpty() && previousIpItem
             ? previousIpItem->data(role).toString() : incoming;
