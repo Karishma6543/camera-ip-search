@@ -32,7 +32,11 @@ Guidance states the evidence and uncertainty rather than diagnosing a cable/powe
 
 ## Vendor adapter policy
 
-A vendor activation adapter may be enabled only when its protocol/SDK behavior is backed by official documentation or an authorized SDK and has automated protocol tests. ONVIF discovery does not standardize first-time activation. Until a vendor adapter is implemented and validated, the universal Initialize action uses the camera's own setup UI and clearly labels unsupported/unknown activation state. No CP PLUS, Prama or Hikvision proprietary activation behavior is inferred from brand detection alone.
+The desktop C++ code contains a `CameraInitializationAdapter` contract and ambiguity-safe `InitializationAdapterRegistry`; it is an extension boundary, not a claim that vendor SDK integrations already exist. A vendor adapter may be enabled only when its protocol/SDK behavior is backed by official documentation or an authorized SDK, the license and platform support are reviewed, and automated protocol tests exist. ONVIF discovery does not standardize first-time activation. Until an adapter is implemented and validated, Initialize uses the camera's own setup UI and labels unsupported/unknown activation state. No CP PLUS, Prama or Hikvision proprietary activation behavior is inferred from brand detection alone.
+
+## Post-initialization network read-back
+
+After a fresh discovery matches the selected camera using strong identity evidence, compare the fresh ONVIF network fields with the pre-setup snapshot. Always record the current address; compare subnet mask, gateway, DNS and DHCP only when both snapshots report a known configuration. Record changed fields and current values in the operation history. Missing fields are unknown, not a mismatch. Identity match and network read-back do not by themselves prove first-time activation; explicit device activation evidence remains a separate requirement.
 
 ## Validation required before merge
 
