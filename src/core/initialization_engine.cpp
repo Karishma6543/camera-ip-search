@@ -98,5 +98,25 @@ ActivationResult InitializationEngine::initialize(
         result.diagnostic = QStringLiteral("No unambiguous, authorized vendor activation adapter is registered for this device.");
         return result;
     }
+    const ActivationProbeResult probe = adapter->probeActivation(device, context);
+    if (!probe.isAuthoritative()) {
+        result.outcome = ActivationOutcome::Unsupported;
+        result.diagnostic = QStringLiteral("The activation adapter did not establish an authoritative activation state; no activation write was attempted.");
+        result.evidence = probe.evidence;
+        return result;
+    }
+    if (probe.status == ActivationStatus::AlreadyInitialized) {
+        result.outcome = ActivationOutcome::CompletedAndVerified;
+        result.activationVerified = true;
+        result.evidence = probe.evidence;
+        return result;
+    }
+    if (probe.status != ActivationStatus::ActivationRequired &&
+        probe.status != ActivationStatus::AuthenticationRequired) {
+        result.outcome = ActivationOutcome::Unsupported;
+        result.diagnostic = QStringLiteral("The activation probe did not authorize an activation attempt.");
+        result.evidence = probe.evidence;
+        return result;
+    }
     return adapter->initialize(device, credentials, context);
 }
