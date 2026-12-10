@@ -48,7 +48,10 @@ void InitializationEngineTest::activationRequiresStableIdentityAndAuthorizedAdap
     InitializationCredentials credentials;
     credentials.username = QStringLiteral("operator");
     credentials.secret = QByteArrayView(secret);
-    const InitializationContext context;
+    InitializationContext context;
+    // A default QDeadlineTimer is already expired; give this test an active deadline
+    // so it exercises adapter selection rather than the timeout guard.
+    context.deadline = QDeadlineTimer(QDeadlineTimer::Forever);
     const auto withoutIdentity = engine.initialize(device, credentials, context);
     QCOMPARE(withoutIdentity.outcome, ActivationOutcome::Rejected);
     device.macAddress = QStringLiteral("00:11:22:33:44:55");
