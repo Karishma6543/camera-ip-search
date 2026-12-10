@@ -16,7 +16,7 @@ void InitializationEngineTest::unknownDeviceRemainsDiscoverableButUnsupported() 
     QVERIFY(!result.diagnostics.isEmpty());
 }
 void InitializationEngineTest::onvifDeviceIsNeverClaimedActivated() {
-    AdapterRegistry registry; InitializationEngine engine(registry); DeviceRecord device;
+    AdapterRegistry registry; InitializationAdapterRegistry activationRegistry; InitializationEngine engine(registry, activationRegistry); DeviceRecord device;
     device.ipAddress = QStringLiteral("192.0.2.21");
     device.manufacturer = QStringLiteral("ExampleCam"); device.model = QStringLiteral("XC-1");
     device.serialNumber = QStringLiteral("SERIAL-1"); device.macAddress = QStringLiteral("00:11:22:33:44:55");
