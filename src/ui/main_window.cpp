@@ -213,10 +213,47 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
         if (!pendingCameraVerificationActive_ || pendingCameraIdentityMatched_) return;
         if (DeviceIdentity::hasStrongMatch(pendingCameraVerification_, device)) {
             pendingCameraIdentityMatched_ = true;
-            updateStatus(tr("The camera was rediscovered and matched using its previous identity evidence. Initialization still requires device-side verification."));
-            recordOperation(tr("Post-setup camera identity check"), device.ipAddress,
-                            tr("Identity matched"),
-                            tr("Rediscovered device matched the selected camera by MAC, serial number or ONVIF endpoint. Activation status is not inferred."));
+            QStringList readback;
+            QStringList changed;
+            auto compareField = [&readback, &changed](const QString &label,
+                                                       const QString &before,
+                                                       const QString &after) {
+                readback.append(QStringLiteral("%1: %2").arg(
+                    label, after.isEmpty() ? QStringLiteral("Not reported") : after));
+                if (!before.trimmed().isEmpty() && !after.trimmed().isEmpty() &&
+                    before.trimmed() != after.trimmed())
+                    changed.append(label);
+            };
+            compareField(tr("IP address"),
+                pendingCameraVerification_.ipv4Address.isEmpty()
+                    ? pendingCameraVerification_.ipAddress : pendingCameraVerification_.ipv4Address,
+                device.ipv4Address.isEmpty() ? device.ipAddress : device.ipv4Address);
+            if (pendingCameraVerification_.ipv4ConfigurationKnown &&
+                device.ipv4ConfigurationKnown) {
+                compareField(tr("Subnet mask"), pendingCameraVerification_.ipv4SubnetMask,
+                             device.ipv4SubnetMask);
+                compareField(tr("Gateway"), pendingCameraVerification_.ipv4Gateway,
+                             device.ipv4Gateway);
+                compareField(tr("DNS"), pendingCameraVerification_.ipv4DnsServer,
+                             device.ipv4DnsServer);
+                readback.append(tr("DHCP: %1").arg(
+                    device.ipv4DhcpEnabled ? tr("Enabled") : tr("Disabled")));
+                if (pendingCameraVerification_.ipv4DhcpEnabled != device.ipv4DhcpEnabled)
+                    changed.append(tr("DHCP"));
+            } else {
+                readback.append(tr("Subnet mask / gateway / DNS / DHCP: baseline or fresh ONVIF data unavailable"));
+            }
+            const QString readbackSummary = tr("Fresh ONVIF network read-back: %1. %2")
+                .arg(readback.join(QStringLiteral("; ")),
+                     changed.isEmpty()
+                         ? tr("No differences found in comparable fields.")
+                         : tr("Changed fields: %1.").arg(changed.join(QStringLiteral(", "))));
+            updateStatus(tr("The camera was rediscovered and matched using its previous identity evidence. %1 Initialization still requires device-side verification.")
+                             .arg(readbackSummary));
+            recordOperation(tr("Post-setup camera identity and network read-back"),
+                            device.ipAddress, tr("Identity matched"),
+                            tr("Rediscovered device matched by MAC, serial number or ONVIF endpoint. %1 Activation status is not inferred.")
+                                .arg(readbackSummary));
         }
     });
     connect(discovery_, &DiscoveryService::statusChanged, this, &MainWindow::updateStatus);
