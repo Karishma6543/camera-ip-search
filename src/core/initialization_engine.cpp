@@ -15,7 +15,9 @@ QString detectedVendor(const DeviceRecord &device) {
     return known(device.manufacturer) ? device.manufacturer : QStringLiteral("Unknown");
 }
 }
-InitializationEngine::InitializationEngine(const AdapterRegistry &registry) : registry_(registry) {}
+InitializationEngine::InitializationEngine(const AdapterRegistry &registry,
+                                           const InitializationAdapterRegistry &activationRegistry)
+    : registry_(registry), activationRegistry_(activationRegistry) {}
 InitializationAssessment InitializationEngine::assess(const DeviceRecord &device) const {
     InitializationAssessment result;
     result.vendor = detectedVendor(device);
