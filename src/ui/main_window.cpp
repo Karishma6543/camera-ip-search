@@ -2772,6 +2772,35 @@ void MainWindow::openSelectedWebInterface()
         updateStatus(tr("Stop the subnet scan before opening camera initialization."));
         return;
     }
+
+    QMessageBox preflight(this);
+    preflight.setWindowTitle(tr("Initialize device — preflight"));
+    preflight.setIcon(QMessageBox::Information);
+    preflight.setText(tr("Review the selected camera before opening its setup page."));
+    QStringList evidence;
+    evidence << tr("Device: %1").arg(label.isEmpty() ? expectedDevice.ipAddress : label);
+    evidence << tr("Address: %1").arg(expectedDevice.ipAddress);
+    evidence << tr("Manufacturer / model: %1 / %2")
+                    .arg(expectedDevice.manufacturer.isEmpty() ? tr("Unknown") : expectedDevice.manufacturer,
+                         expectedDevice.model.isEmpty() ? tr("Unknown") : expectedDevice.model);
+    evidence << tr("Network interface: %1")
+                    .arg(interfaceSelector_ && !interfaceSelector_->currentText().isEmpty()
+                        ? interfaceSelector_->currentText() : tr("All active interfaces"));
+    evidence << tr("Setup endpoint: %1").arg(url.toString());
+    evidence << tr("Observed TCP ports: %1")
+                    .arg(expectedDevice.openPorts.isEmpty()
+                        ? tr("Not reported") : expectedDevice.openPorts.join(QStringLiteral(", ")));
+    preflight.setInformativeText(evidence.join(QLatin1Char('\n')) +
+        tr("\n\nThe camera's own documented setup process performs activation. Oxita will not guess credentials or report activation as successful merely because the page opens."));
+    auto *openSetup = preflight.addButton(tr("Open camera setup"), QMessageBox::AcceptRole);
+    preflight.addButton(QMessageBox::Cancel);
+    preflight.setDefaultButton(openSetup);
+    preflight.exec();
+    if (preflight.clickedButton() != openSetup) {
+        updateStatus(tr("Camera initialization cancelled before opening the setup page."));
+        return;
+    }
+
     // Keep the selected camera identity in the local stack, then end the
     // live scan so setup and the subsequent verification scan are separate
     // sessions with no stale discovery rows mixed together.
