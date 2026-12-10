@@ -2862,6 +2862,7 @@ void MainWindow::openSelectedWebInterface()
         return;
     }
 
+    QStringList evidence;
     const InitializationAssessment assessment = initializationEngine_.assess(expectedDevice);
     QString assessmentStatus;
     switch (assessment.status) {
@@ -2895,7 +2896,6 @@ void MainWindow::openSelectedWebInterface()
     preflight.setWindowTitle(tr("Initialize device — preflight"));
     preflight.setIcon(QMessageBox::Information);
     preflight.setText(tr("Review the selected camera before opening its setup page."));
-    QStringList evidence;
     evidence << tr("Device: %1").arg(label.isEmpty() ? expectedDevice.ipAddress : label);
     evidence << tr("Address: %1").arg(expectedDevice.ipAddress);
     evidence << tr("Manufacturer / model: %1 / %2")
