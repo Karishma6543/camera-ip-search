@@ -2168,7 +2168,18 @@ void MainWindow::updateSelectedDevicePanel()
     details << tr("Classification evidence: %1").arg(classification.reason);
     details << tr("Manufacturer: %1").arg(cell(3).isEmpty() ? tr("Not reported") : cell(3));
     details << tr("Model: %1").arg(cell(4).isEmpty() ? tr("Not reported") : cell(4));
-    details << tr("Reachability: %1").arg(cell(11).isEmpty() ? tr("Not checked") : cell(11));
+    const QString reachability = cell(11).isEmpty() ? tr("Not checked") : cell(11);
+    details << tr("Reachability: %1").arg(reachability);
+    if (reachability.compare(QStringLiteral("Unreachable"), Qt::CaseInsensitive) == 0 ||
+        reachability.compare(QStringLiteral("Not reachable"), Qt::CaseInsensitive) == 0) {
+        details << tr("Troubleshooting: Check camera power and PoE, Ethernet link/activity, the selected PC network adapter, and whether the camera and PC are on compatible IPv4 subnets.");
+        details << tr("Next steps: Confirm the camera IP from its label or DHCP lease, check for duplicate IP addresses, temporarily test another supported service port, then run discovery and reachability again.");
+        details << tr("Diagnostic limitation: No tested TCP service answered. A firewall, disabled service, unsupported port, or network isolation can cause this result even when the camera is powered on.");
+    } else if (reachability.compare(QStringLiteral("Reachable"), Qt::CaseInsensitive) == 0) {
+        details << tr("Reachability evidence: At least one tested TCP service accepted a connection. This does not by itself verify camera login, streaming, ONVIF support or activation.");
+    } else {
+        details << tr("Next steps: Run Check reachability to test the camera's observed and common service ports.");
+    }
     if (ipItem) {
         const QString lastSeen = ipItem->data(Qt::UserRole + 19).toString();
         details << tr("Last seen (UTC): %1").arg(lastSeen.isEmpty() ? tr("Never") : lastSeen);
@@ -2480,20 +2491,25 @@ void MainWindow::upsertDevice(DeviceRecord device)
         stateItem->setTextAlignment(Qt::AlignCenter);
         stateItem->setFont(QFont(QStringLiteral("Segoe UI"), 9, QFont::DemiBold));
         const QString state = stateItem->text();
-        if (column == 11 && state == QStringLiteral("Reachable")) {
-            stateItem->setForeground(QColor(QStringLiteral("#176B4D")));
-            stateItem->setBackground(QColor(QStringLiteral("#EAF5EF")));
-        } else if ((column == 7 && state.compare(QStringLiteral("Activated"), Qt::CaseInsensitive) == 0) ||
-                   (column == 11 && state == QStringLiteral("Unreachable"))) {
-            stateItem->setForeground(column == 7 ? QColor(QStringLiteral("#176B4D")) : QColor(QStringLiteral("#A33A42")));
-            stateItem->setBackground(column == 7 ? QColor(QStringLiteral("#EAF5EF")) : QColor(QStringLiteral("#FBECEE")));
-        } else if (column == 7 && state.compare(QStringLiteral("Not activated"), Qt::CaseInsensitive) == 0) {
-            stateItem->setForeground(QColor(QStringLiteral("#8A5B13")));
-            stateItem->setBackground(QColor(QStringLiteral("#FBF3E4")));
+        if ((column == 11 && state.compare(QStringLiteral("Reachable"), Qt::CaseInsensitive) == 0) ||
+            (column == 7 && state.compare(QStringLiteral("Activated"), Qt::CaseInsensitive) == 0)) {
+            stateItem->setForeground(QColor(QStringLiteral("#7FE0AE")));
+            stateItem->setBackground(QColor(QStringLiteral("#18392B")));
+        } else if ((column == 11 && (state.compare(QStringLiteral("Unreachable"), Qt::CaseInsensitive) == 0 ||
+                                    state.compare(QStringLiteral("Not reachable"), Qt::CaseInsensitive) == 0)) ||
+                   (column == 7 && state.compare(QStringLiteral("Not activated"), Qt::CaseInsensitive) == 0)) {
+            stateItem->setForeground(column == 11 ? QColor(QStringLiteral("#FF929A")) : QColor(QStringLiteral("#F2C46D")));
+            stateItem->setBackground(column == 11 ? QColor(QStringLiteral("#452329")) : QColor(QStringLiteral("#40351F")));
         } else {
-            stateItem->setForeground(QColor(QStringLiteral("#68707C")));
-            stateItem->setBackground(QColor(QStringLiteral("#F1F3F5")));
+            stateItem->setForeground(QColor(QStringLiteral("#C5C5C5")));
+            stateItem->setBackground(QColor(QStringLiteral("#303030")));
         }
+        if (column == 11 && state.compare(QStringLiteral("Reachable"), Qt::CaseInsensitive) == 0)
+            stateItem->setToolTip(tr("Reachable: at least one tested TCP service accepted a connection. Streaming and login are not implied."));
+        else if (column == 11 && state.compare(QStringLiteral("Unreachable"), Qt::CaseInsensitive) == 0)
+            stateItem->setToolTip(tr("Not reachable: no tested TCP service responded. Check power, cabling, subnet, IP address, firewall and service ports."));
+        else
+            stateItem->setToolTip(state);
     }
     for (int column = 1; column < deviceTable_->columnCount(); ++column) {
         if (auto *item = deviceTable_->item(row, column))
