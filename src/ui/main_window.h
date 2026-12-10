@@ -1,10 +1,12 @@
 #pragma once
 
 #include "core/device_record.h"
+#include "core/initialization_engine.h"
 #include <QUrl>
 
 #include <QMainWindow>
 #include <QVector>
+#include "adapters/adapter_registry.h"
 
 class QLabel;
 class QTableWidget;
@@ -42,6 +44,9 @@ private:
     QUrl selectedCameraWebUrl() const;
     void applyFilters();
     void editSelectedLabel();
+    AdapterRegistry adapterRegistry_;
+    InitializationAdapterRegistry activationAdapterRegistry_;
+    InitializationEngine initializationEngine_{adapterRegistry_, activationAdapterRegistry_};
     DiscoveryService *discovery_{nullptr};
     SubnetScanner *subnetScanner_{nullptr};
     QTableWidget *deviceTable_{nullptr};
@@ -51,6 +56,10 @@ private:
     QLabel *summaryLabel_{nullptr};
     QLabel *inventoryEmptyState_{nullptr};
     QLabel *deviceCountValue_{nullptr};
+    QLabel *liveCountMetric_{nullptr};
+    QLabel *reachableMetric_{nullptr};
+    QLabel *unreachableMetric_{nullptr};
+    QLabel *cameraMetric_{nullptr};
     QPushButton *scanButton_{nullptr};
     QPushButton *subnetScanButton_{nullptr};
     QPushButton *reachabilityButton_{nullptr};

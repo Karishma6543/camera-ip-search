@@ -213,10 +213,47 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
         if (!pendingCameraVerificationActive_ || pendingCameraIdentityMatched_) return;
         if (DeviceIdentity::hasStrongMatch(pendingCameraVerification_, device)) {
             pendingCameraIdentityMatched_ = true;
-            updateStatus(tr("The camera was rediscovered and matched using its previous identity evidence. Initialization still requires device-side verification."));
-            recordOperation(tr("Post-setup camera identity check"), device.ipAddress,
-                            tr("Identity matched"),
-                            tr("Rediscovered device matched the selected camera by MAC, serial number or ONVIF endpoint. Activation status is not inferred."));
+            QStringList readback;
+            QStringList changed;
+            auto compareField = [&readback, &changed](const QString &label,
+                                                       const QString &before,
+                                                       const QString &after) {
+                readback.append(QStringLiteral("%1: %2").arg(
+                    label, after.isEmpty() ? QStringLiteral("Not reported") : after));
+                if (!before.trimmed().isEmpty() && !after.trimmed().isEmpty() &&
+                    before.trimmed() != after.trimmed())
+                    changed.append(label);
+            };
+            compareField(tr("IP address"),
+                pendingCameraVerification_.ipv4Address.isEmpty()
+                    ? pendingCameraVerification_.ipAddress : pendingCameraVerification_.ipv4Address,
+                device.ipv4Address.isEmpty() ? device.ipAddress : device.ipv4Address);
+            if (pendingCameraVerification_.ipv4ConfigurationKnown &&
+                device.ipv4ConfigurationKnown) {
+                compareField(tr("Subnet mask"), pendingCameraVerification_.ipv4SubnetMask,
+                             device.ipv4SubnetMask);
+                compareField(tr("Gateway"), pendingCameraVerification_.ipv4Gateway,
+                             device.ipv4Gateway);
+                compareField(tr("DNS"), pendingCameraVerification_.ipv4DnsServer,
+                             device.ipv4DnsServer);
+                readback.append(tr("DHCP: %1").arg(
+                    device.ipv4DhcpEnabled ? tr("Enabled") : tr("Disabled")));
+                if (pendingCameraVerification_.ipv4DhcpEnabled != device.ipv4DhcpEnabled)
+                    changed.append(tr("DHCP"));
+            } else {
+                readback.append(tr("Subnet mask / gateway / DNS / DHCP: baseline or fresh ONVIF data unavailable"));
+            }
+            const QString readbackSummary = tr("Fresh ONVIF network read-back: %1. %2")
+                .arg(readback.join(QStringLiteral("; ")),
+                     changed.isEmpty()
+                         ? tr("No differences found in comparable fields.")
+                         : tr("Changed fields: %1.").arg(changed.join(QStringLiteral(", "))));
+            updateStatus(tr("The camera was rediscovered and matched using its previous identity evidence. %1 Initialization still requires device-side verification.")
+                             .arg(readbackSummary));
+            recordOperation(tr("Post-setup camera identity and network read-back"),
+                            device.ipAddress, tr("Identity matched"),
+                            tr("Rediscovered device matched by MAC, serial number or ONVIF endpoint. %1 Activation status is not inferred.")
+                                .arg(readbackSummary));
         }
     });
     connect(discovery_, &DiscoveryService::statusChanged, this, &MainWindow::updateStatus);
@@ -602,6 +639,35 @@ void MainWindow::buildUi()
     tools->addLayout(actionRow);
     root->addWidget(toolbar);
 
+    // A compact operational overview gives installers immediate scan context
+    // without replacing the detailed, filterable live-device table.
+    auto *metricsStrip = new QWidget(central);
+    metricsStrip->setObjectName(QStringLiteral("metricsStrip"));
+    auto *metricsLayout = new QHBoxLayout(metricsStrip);
+    metricsLayout->setContentsMargins(0, 0, 0, 0);
+    metricsLayout->setSpacing(10);
+    auto addMetric = [metricsStrip, metricsLayout](const QString &caption,
+                                                    QLabel **valueTarget) {
+        auto *card = new QFrame(metricsStrip);
+        card->setObjectName(QStringLiteral("metricCard"));
+        auto *layout = new QVBoxLayout(card);
+        layout->setContentsMargins(14, 9, 14, 9);
+        layout->setSpacing(2);
+        auto *captionLabel = new QLabel(caption, card);
+        captionLabel->setObjectName(QStringLiteral("metricCaption"));
+        auto *valueLabel = new QLabel(QStringLiteral("0"), card);
+        valueLabel->setObjectName(QStringLiteral("metricValue"));
+        layout->addWidget(captionLabel);
+        layout->addWidget(valueLabel);
+        metricsLayout->addWidget(card, 1);
+        *valueTarget = valueLabel;
+    };
+    addMetric(tr("LIVE DEVICES"), &liveCountMetric_);
+    addMetric(tr("REACHABLE"), &reachableMetric_);
+    addMetric(tr("NOT REACHABLE"), &unreachableMetric_);
+    addMetric(tr("CAMERAS / NVRs"), &cameraMetric_);
+    root->addWidget(metricsStrip);
+
     auto *left = new QFrame(central);
     left->setObjectName(QStringLiteral("surface"));
     auto *leftLayout = new QVBoxLayout(left);
@@ -827,7 +893,7 @@ void MainWindow::buildUi()
                 if (!deviceTable_->item(row, 1) || deviceTable_->item(row, 1)->text() != ip) continue;
                 auto *reachabilityItem = new QTableWidgetItem(status);
                 reachabilityItem->setTextAlignment(Qt::AlignCenter);
-                reachabilityItem->setFont(QFont(QStringLiteral("Segoe UI"), 9, QFont::DemiBold));
+                reachabilityItem->setFont(QFont(QStringLiteral("Segoe UI"), 10, QFont::DemiBold));
                 if (status == QStringLiteral("Reachable")) {
                     reachabilityItem->setForeground(QColor(QStringLiteral("#176B4D")));
                     reachabilityItem->setBackground(QColor(QStringLiteral("#EAF5EF")));
@@ -2168,7 +2234,18 @@ void MainWindow::updateSelectedDevicePanel()
     details << tr("Classification evidence: %1").arg(classification.reason);
     details << tr("Manufacturer: %1").arg(cell(3).isEmpty() ? tr("Not reported") : cell(3));
     details << tr("Model: %1").arg(cell(4).isEmpty() ? tr("Not reported") : cell(4));
-    details << tr("Reachability: %1").arg(cell(11).isEmpty() ? tr("Not checked") : cell(11));
+    const QString reachability = cell(11).isEmpty() ? tr("Not checked") : cell(11);
+    details << tr("Reachability: %1").arg(reachability);
+    if (reachability.compare(QStringLiteral("Unreachable"), Qt::CaseInsensitive) == 0 ||
+        reachability.compare(QStringLiteral("Not reachable"), Qt::CaseInsensitive) == 0) {
+        details << tr("Troubleshooting: Check camera power and PoE, Ethernet link/activity, the selected PC network adapter, and whether the camera and PC are on compatible IPv4 subnets.");
+        details << tr("Next steps: Confirm the camera IP from its label or DHCP lease, check for duplicate IP addresses, temporarily test another supported service port, then run discovery and reachability again.");
+        details << tr("Diagnostic limitation: No tested TCP service answered. A firewall, disabled service, unsupported port, or network isolation can cause this result even when the camera is powered on.");
+    } else if (reachability.compare(QStringLiteral("Reachable"), Qt::CaseInsensitive) == 0) {
+        details << tr("Reachability evidence: At least one tested TCP service accepted a connection. This does not by itself verify camera login, streaming, ONVIF support or activation.");
+    } else {
+        details << tr("Next steps: Run Check reachability to test the camera's observed and common service ports.");
+    }
     if (ipItem) {
         const QString lastSeen = ipItem->data(Qt::UserRole + 19).toString();
         details << tr("Last seen (UTC): %1").arg(lastSeen.isEmpty() ? tr("Never") : lastSeen);
@@ -2283,8 +2360,31 @@ void MainWindow::updateStatus(const QString &message)
 void MainWindow::updateDeviceSummary()
 {
     const int count = deviceTable_ ? deviceTable_->rowCount() : 0;
+    int reachable = 0;
+    int unreachable = 0;
+    int cameras = 0;
+    if (deviceTable_) {
+        for (int row = 0; row < count; ++row) {
+            const auto *reachability = deviceTable_->item(row, 11);
+            const QString status = reachability ? reachability->text().trimmed() : QString();
+            if (status.compare(QStringLiteral("Reachable"), Qt::CaseInsensitive) == 0)
+                ++reachable;
+            else if (status.compare(QStringLiteral("Unreachable"), Qt::CaseInsensitive) == 0 ||
+                     status.compare(QStringLiteral("Not reachable"), Qt::CaseInsensitive) == 0 ||
+                     status.compare(QStringLiteral("No response"), Qt::CaseInsensitive) == 0)
+                ++unreachable;
+            const auto *type = deviceTable_->item(row, 12);
+            if (type && (type->text().contains(QStringLiteral("camera"), Qt::CaseInsensitive) ||
+                         type->text().contains(QStringLiteral("NVR"), Qt::CaseInsensitive)))
+                ++cameras;
+        }
+    }
     if (deviceCountValue_)
         deviceCountValue_->setText(tr("%1 devices").arg(count));
+    if (liveCountMetric_) liveCountMetric_->setText(QString::number(count));
+    if (reachableMetric_) reachableMetric_->setText(QString::number(reachable));
+    if (unreachableMetric_) unreachableMetric_->setText(QString::number(unreachable));
+    if (cameraMetric_) cameraMetric_->setText(QString::number(cameras));
     if (summaryLabel_) {
         int checked = 0;
         for (int row = 0; row < count; ++row) {
@@ -2412,6 +2512,8 @@ void MainWindow::upsertDevice(DeviceRecord device)
     deviceTable_->setItem(row, 0, check);
     const auto *previousIpItem = deviceTable_->item(row, 1);
     auto *ipItem = new QTableWidgetItem(device.ipAddress);
+    // Keep scanned IPv4 addresses readable even if a platform palette overrides the table text colour.
+    ipItem->setForeground(QColor(QStringLiteral("#F4F4F4")));
     const auto keepExistingWhenEmpty = [previousIpItem, ipItem](int role, const QString &incoming) {
         const QString value = incoming.isEmpty() && previousIpItem
             ? previousIpItem->data(role).toString() : incoming;
@@ -2466,7 +2568,9 @@ void MainWindow::upsertDevice(DeviceRecord device)
         device.firmwareVersion, device.activationState,
         device.discoverySources.join(QStringLiteral(", ")), device.serialNumber, device.hardwareId,
         (device.reachabilityStatus == QStringLiteral("Not checked") && deviceTable_->item(row, 11)
-            ? deviceTable_->item(row, 11)->text() : device.reachabilityStatus),
+            ? deviceTable_->item(row, 11)->text()
+            : (device.reachabilityStatus == QStringLiteral("Unreachable")
+                ? QStringLiteral("Not reachable") : device.reachabilityStatus)),
         classification.displayLabel()
     };
     for (int col = 0; col < values.size(); ++col)
@@ -2480,22 +2584,29 @@ void MainWindow::upsertDevice(DeviceRecord device)
         stateItem->setTextAlignment(Qt::AlignCenter);
         stateItem->setFont(QFont(QStringLiteral("Segoe UI"), 9, QFont::DemiBold));
         const QString state = stateItem->text();
-        if (column == 11 && state == QStringLiteral("Reachable")) {
-            stateItem->setForeground(QColor(QStringLiteral("#176B4D")));
-            stateItem->setBackground(QColor(QStringLiteral("#EAF5EF")));
-        } else if ((column == 7 && state.compare(QStringLiteral("Activated"), Qt::CaseInsensitive) == 0) ||
-                   (column == 11 && state == QStringLiteral("Unreachable"))) {
-            stateItem->setForeground(column == 7 ? QColor(QStringLiteral("#176B4D")) : QColor(QStringLiteral("#A33A42")));
-            stateItem->setBackground(column == 7 ? QColor(QStringLiteral("#EAF5EF")) : QColor(QStringLiteral("#FBECEE")));
-        } else if (column == 7 && state.compare(QStringLiteral("Not activated"), Qt::CaseInsensitive) == 0) {
-            stateItem->setForeground(QColor(QStringLiteral("#8A5B13")));
-            stateItem->setBackground(QColor(QStringLiteral("#FBF3E4")));
+        if ((column == 11 && state.compare(QStringLiteral("Reachable"), Qt::CaseInsensitive) == 0) ||
+            (column == 7 && state.compare(QStringLiteral("Activated"), Qt::CaseInsensitive) == 0)) {
+            stateItem->setForeground(QColor(QStringLiteral("#7FE0AE")));
+            stateItem->setBackground(QColor(QStringLiteral("#18392B")));
+        } else if ((column == 11 && (state.compare(QStringLiteral("Unreachable"), Qt::CaseInsensitive) == 0 ||
+                                    state.compare(QStringLiteral("Not reachable"), Qt::CaseInsensitive) == 0)) ||
+                   (column == 7 && state.compare(QStringLiteral("Not activated"), Qt::CaseInsensitive) == 0)) {
+            stateItem->setForeground(column == 11 ? QColor(QStringLiteral("#FF929A")) : QColor(QStringLiteral("#F2C46D")));
+            stateItem->setBackground(column == 11 ? QColor(QStringLiteral("#452329")) : QColor(QStringLiteral("#40351F")));
         } else {
-            stateItem->setForeground(QColor(QStringLiteral("#68707C")));
-            stateItem->setBackground(QColor(QStringLiteral("#F1F3F5")));
+            stateItem->setForeground(QColor(QStringLiteral("#C5C5C5")));
+            stateItem->setBackground(QColor(QStringLiteral("#303030")));
         }
+        if (column == 11 && state.compare(QStringLiteral("Reachable"), Qt::CaseInsensitive) == 0)
+            stateItem->setToolTip(tr("Reachable: at least one tested TCP service accepted a connection. Streaming and login are not implied."));
+        else if (column == 11 && (state.compare(QStringLiteral("Unreachable"), Qt::CaseInsensitive) == 0 ||
+                                  state.compare(QStringLiteral("Not reachable"), Qt::CaseInsensitive) == 0))
+            stateItem->setToolTip(tr("Not reachable: no tested TCP service responded. Check power, cabling, subnet, IP address, firewall and service ports."));
+        else
+            stateItem->setToolTip(state);
     }
     for (int column = 1; column < deviceTable_->columnCount(); ++column) {
+        if (column == 11) continue; // Preserve the evidence-based reachability help above.
         if (auto *item = deviceTable_->item(row, column))
             item->setToolTip(item->text().isEmpty() ? tr("Not reported by this device") : item->text());
     }
@@ -2626,7 +2737,8 @@ void MainWindow::applyFilters()
         const bool typeMatch = deviceType == QStringLiteral("all") || classifiedType == deviceType;
         const bool statusMatch = status == tr("All statuses") ||
             (status == tr("Online") && reachability == QStringLiteral("Reachable")) ||
-            (status == tr("Offline") && reachability == QStringLiteral("Unreachable")) ||
+            (status == tr("Offline") && (reachability == QStringLiteral("Unreachable") ||
+                                                reachability == QStringLiteral("Not reachable"))) ||
             (status == tr("Stale") && reachability == QStringLiteral("Stale")) ||
             (status == tr("Activated") && activation.compare(QStringLiteral("Activated"), Qt::CaseInsensitive) == 0) ||
             (status == tr("Not activated") && activation.compare(QStringLiteral("Not activated"), Qt::CaseInsensitive) == 0);
@@ -2751,6 +2863,64 @@ void MainWindow::openSelectedWebInterface()
         updateStatus(tr("Stop the subnet scan before opening camera initialization."));
         return;
     }
+
+    QStringList evidence;
+    const InitializationAssessment assessment = initializationEngine_.assess(expectedDevice);
+    QString assessmentStatus;
+    switch (assessment.status) {
+    case InitializationStatus::Unsupported: assessmentStatus = tr("Unsupported"); break;
+    case InitializationStatus::PartiallySupported: assessmentStatus = tr("Partially supported"); break;
+    case InitializationStatus::ReadyForConfiguration: assessmentStatus = tr("Ready for configuration"); break;
+    case InitializationStatus::Initialized: assessmentStatus = tr("Initialized"); break;
+    case InitializationStatus::Failed: assessmentStatus = tr("Failed"); break;
+    }
+    const QString assessmentDetails = tr("Protocol adapter: %1; activation adapter: %2; verified reads: %3; available writes: %4; activation verified: %5.")
+        .arg(assessment.adapterId.isEmpty() ? tr("none") : assessment.adapterId,
+             assessment.activationAdapterId.isEmpty() ? tr("none") : assessment.activationAdapterId,
+             assessment.verifiedReadOperations.isEmpty() ? tr("none") : assessment.verifiedReadOperations.join(QStringLiteral(", ")),
+             assessment.implementedWriteOperations.isEmpty() ? tr("none") : assessment.implementedWriteOperations.join(QStringLiteral(", ")),
+             assessment.activationVerified ? tr("yes") : tr("no"));
+    recordOperation(tr("Initialization capability assessment"), expectedDevice.ipAddress,
+                    assessmentStatus, assessmentDetails);
+    evidence << tr("Capability assessment: %1").arg(assessmentStatus);
+    evidence << tr("Protocol adapter: %1").arg(assessment.adapterId.isEmpty() ? tr("No matching adapter") : assessment.adapterId);
+    evidence << tr("Verified read operations: %1").arg(
+        assessment.verifiedReadOperations.isEmpty() ? tr("None") : assessment.verifiedReadOperations.join(QStringLiteral(", ")));
+    evidence << tr("Implemented write operations: %1").arg(
+        assessment.implementedWriteOperations.isEmpty() ? tr("None") : assessment.implementedWriteOperations.join(QStringLiteral(", ")));
+    evidence << tr("Activation adapter: %1").arg(
+        assessment.activationAdapterId.isEmpty() ? tr("No authorized vendor adapter") : assessment.activationAdapterId);
+    evidence << tr("Activation verified: %1").arg(assessment.activationVerified ? tr("Yes") : tr("No"));
+    if (!assessment.diagnostics.isEmpty())
+        evidence << tr("Notes: %1").arg(assessment.diagnostics.join(QStringLiteral(" | ")));
+
+    QMessageBox preflight(this);
+    preflight.setWindowTitle(tr("Initialize device — preflight"));
+    preflight.setIcon(QMessageBox::Information);
+    preflight.setText(tr("Review the selected camera before opening its setup page."));
+    evidence << tr("Device: %1").arg(label.isEmpty() ? expectedDevice.ipAddress : label);
+    evidence << tr("Address: %1").arg(expectedDevice.ipAddress);
+    evidence << tr("Manufacturer / model: %1 / %2")
+                    .arg(expectedDevice.manufacturer.isEmpty() ? tr("Unknown") : expectedDevice.manufacturer,
+                         expectedDevice.model.isEmpty() ? tr("Unknown") : expectedDevice.model);
+    evidence << tr("Network interface: %1")
+                    .arg(interfaceSelector_ && !interfaceSelector_->currentText().isEmpty()
+                        ? interfaceSelector_->currentText() : tr("All active interfaces"));
+    evidence << tr("Setup endpoint: %1").arg(url.toString());
+    evidence << tr("Observed TCP ports: %1")
+                    .arg(expectedDevice.openPorts.isEmpty()
+                        ? tr("Not reported") : expectedDevice.openPorts.join(QStringLiteral(", ")));
+    preflight.setInformativeText(evidence.join(QLatin1Char('\n')) +
+        tr("\n\nThe camera's own documented setup process performs activation. Oxita will not guess credentials or report activation as successful merely because the page opens."));
+    auto *openSetup = preflight.addButton(tr("Open camera setup"), QMessageBox::AcceptRole);
+    preflight.addButton(QMessageBox::Cancel);
+    preflight.setDefaultButton(openSetup);
+    preflight.exec();
+    if (preflight.clickedButton() != openSetup) {
+        updateStatus(tr("Camera initialization cancelled before opening the setup page."));
+        return;
+    }
+
     // Keep the selected camera identity in the local stack, then end the
     // live scan so setup and the subsequent verification scan are separate
     // sessions with no stale discovery rows mixed together.
