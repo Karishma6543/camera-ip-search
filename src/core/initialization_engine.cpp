@@ -68,3 +68,35 @@ InitializationAssessment InitializationEngine::assess(const DeviceRecord &device
     }
     return result;
 }
+
+ActivationResult InitializationEngine::initialize(
+    const DeviceRecord &device,
+    const InitializationCredentials &credentials,
+    const InitializationContext &context) const
+{
+    ActivationResult result;
+    const bool stableIdentity = known(device.macAddress) ||
+        (known(device.serialNumber) && known(device.manufacturer));
+    if (!stableIdentity) {
+        result.outcome = ActivationOutcome::Rejected;
+        result.diagnostic = QStringLiteral("Activation is blocked until a stable MAC address or manufacturer/serial identity is available.");
+        return result;
+    }
+    if (context.isCancelled()) {
+        result.outcome = ActivationOutcome::Cancelled;
+        result.diagnostic = QStringLiteral("Activation was cancelled before the vendor adapter was called.");
+        return result;
+    }
+    if (context.isExpired()) {
+        result.outcome = ActivationOutcome::TimedOut;
+        result.diagnostic = QStringLiteral("The activation deadline expired before the vendor adapter was called.");
+        return result;
+    }
+    const CameraInitializationAdapter *adapter = activationRegistry_.adapterFor(device);
+    if (!adapter) {
+        result.outcome = ActivationOutcome::Unsupported;
+        result.diagnostic = QStringLiteral("No unambiguous, authorized vendor activation adapter is registered for this device.");
+        return result;
+    }
+    return adapter->initialize(device, credentials, context);
+}
