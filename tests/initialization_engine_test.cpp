@@ -5,6 +5,7 @@ class InitializationEngineTest final : public QObject {
 private slots:
     void unknownDeviceRemainsDiscoverableButUnsupported();
     void onvifDeviceIsNeverClaimedActivated();
+    void activationRequiresStableIdentityAndAuthorizedAdapter();
 };
 void InitializationEngineTest::unknownDeviceRemainsDiscoverableButUnsupported() {
     AdapterRegistry registry; InitializationAdapterRegistry activationRegistry; InitializationEngine engine(registry, activationRegistry); DeviceRecord device;
@@ -29,5 +30,23 @@ void InitializationEngineTest::onvifDeviceIsNeverClaimedActivated() {
     QVERIFY(!result.activationVerified);
     QVERIFY(result.unavailableOperations.contains(QStringLiteral("First-time activation")));
 }
-QTEST_APPLESS_MAIN(InitializationEngineTest)
+
+void InitializationEngineTest::activationRequiresStableIdentityAndAuthorizedAdapter() {
+    AdapterRegistry registry;
+    InitializationAdapterRegistry activationRegistry;
+    InitializationEngine engine(registry, activationRegistry);
+    DeviceRecord device;
+    device.ipAddress = QStringLiteral("192.0.2.22");
+    QByteArray secret("temporary-secret");
+    InitializationCredentials credentials;
+    credentials.username = QStringLiteral("operator");
+    credentials.secret = QByteArrayView(secret);
+    const InitializationContext context;
+    const auto withoutIdentity = engine.initialize(device, credentials, context);
+    QCOMPARE(withoutIdentity.outcome, ActivationOutcome::Rejected);
+    device.macAddress = QStringLiteral("00:11:22:33:44:55");
+    const auto withoutAdapter = engine.initialize(device, credentials, context);
+    QCOMPARE(withoutAdapter.outcome, ActivationOutcome::Unsupported);
+}
+\nQTEST_APPLESS_MAIN(InitializationEngineTest)
 #include "initialization_engine_test.moc"
