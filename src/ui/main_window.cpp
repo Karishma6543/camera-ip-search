@@ -2477,7 +2477,9 @@ void MainWindow::upsertDevice(DeviceRecord device)
         device.firmwareVersion, device.activationState,
         device.discoverySources.join(QStringLiteral(", ")), device.serialNumber, device.hardwareId,
         (device.reachabilityStatus == QStringLiteral("Not checked") && deviceTable_->item(row, 11)
-            ? deviceTable_->item(row, 11)->text() : device.reachabilityStatus),
+            ? deviceTable_->item(row, 11)->text()
+            : (device.reachabilityStatus == QStringLiteral("Unreachable")
+                ? QStringLiteral("Not reachable") : device.reachabilityStatus)),
         classification.displayLabel()
     };
     for (int col = 0; col < values.size(); ++col)
@@ -2642,7 +2644,8 @@ void MainWindow::applyFilters()
         const bool typeMatch = deviceType == QStringLiteral("all") || classifiedType == deviceType;
         const bool statusMatch = status == tr("All statuses") ||
             (status == tr("Online") && reachability == QStringLiteral("Reachable")) ||
-            (status == tr("Offline") && reachability == QStringLiteral("Unreachable")) ||
+            (status == tr("Offline") && (reachability == QStringLiteral("Unreachable") ||
+                                                reachability == QStringLiteral("Not reachable"))) ||
             (status == tr("Stale") && reachability == QStringLiteral("Stale")) ||
             (status == tr("Activated") && activation.compare(QStringLiteral("Activated"), Qt::CaseInsensitive) == 0) ||
             (status == tr("Not activated") && activation.compare(QStringLiteral("Not activated"), Qt::CaseInsensitive) == 0);
