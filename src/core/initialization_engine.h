@@ -1,12 +1,13 @@
 #pragma once
 #include "adapters/adapter_registry.h"
+#include "adapters/initialization_adapter_registry.h"
 #include "core/device_record.h"
 #include <QStringList>
 
 enum class InitializationStatus { Unsupported, PartiallySupported, ReadyForConfiguration, Initialized, Failed };
 struct InitializationAssessment {
     InitializationStatus status{InitializationStatus::Unsupported};
-    QString vendor, adapterId, model, firmwareVersion;
+    QString vendor, adapterId, activationAdapterId, activationProbeStatus, model, firmwareVersion;
     QStringList verifiedReadOperations, implementedWriteOperations, unavailableOperations, diagnostics;
     bool stableIdentityAvailable{false};
     bool activationVerified{false};
@@ -15,8 +16,9 @@ struct InitializationAssessment {
 // must perform identity preflight plus independent device-side read-back.
 class InitializationEngine final {
 public:
-    explicit InitializationEngine(const AdapterRegistry &registry);
+    InitializationEngine(const AdapterRegistry &registry, const InitializationAdapterRegistry &activationRegistry);
     InitializationAssessment assess(const DeviceRecord &device) const;
 private:
     const AdapterRegistry &registry_;
+    const InitializationAdapterRegistry &activationRegistry_;
 };
