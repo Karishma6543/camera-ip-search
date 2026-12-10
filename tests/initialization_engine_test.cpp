@@ -55,5 +55,6 @@ void InitializationEngineTest::activationRequiresStableIdentityAndAuthorizedAdap
     const auto withoutAdapter = engine.initialize(device, credentials, context);
     QCOMPARE(withoutAdapter.outcome, ActivationOutcome::Unsupported);
 }
-\nQTEST_APPLESS_MAIN(InitializationEngineTest)
+
+QTEST_APPLESS_MAIN(InitializationEngineTest)
 #include "initialization_engine_test.moc"
