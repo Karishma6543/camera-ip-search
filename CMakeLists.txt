@@ -34,6 +34,8 @@ set(CAMERA_CORE_SOURCES
     src/app/ip_assignment_preflight.h
     src/app/ip_assignment_preflight.cpp
     src/core/device_record.h
+    src/core/initialization_engine.h
+    src/core/initialization_engine.cpp
     src/core/onboarding_state.h
     src/core/onboarding_state.cpp
     src/core/device_classifier.h
@@ -120,6 +122,7 @@ if(BUILD_TESTING)
     add_camera_test(ssdp-parser-tests tests/ssdp_parser_test.cpp)
     add_camera_test(adapter-registry-tests tests/adapter_registry_test.cpp)
     add_camera_test(initialization-contract-tests tests/initialization_contract_test.cpp)
+    add_camera_test(initialization-engine-tests tests/initialization_engine_test.cpp)
     add_camera_test(initialization-adapter-registry-tests tests/initialization_adapter_registry_test.cpp)
     add_camera_test(onvif-network-config-tests tests/onvif_network_config_test.cpp)
     add_camera_test(onvif-network-write-integration-tests tests/onvif_network_write_integration_test.cpp)
