@@ -2871,10 +2871,12 @@ void MainWindow::openSelectedWebInterface()
     case InitializationStatus::Initialized: assessmentStatus = tr("Initialized"); break;
     case InitializationStatus::Failed: assessmentStatus = tr("Failed"); break;
     }
-    const QString assessmentDetails = tr("Adapter: %1; verified reads: %2; available writes: %3; activation: not verified.")
+    const QString assessmentDetails = tr("Protocol adapter: %1; activation adapter: %2; verified reads: %3; available writes: %4; activation verified: %5.")
         .arg(assessment.adapterId.isEmpty() ? tr("none") : assessment.adapterId,
+             assessment.activationAdapterId.isEmpty() ? tr("none") : assessment.activationAdapterId,
              assessment.verifiedReadOperations.isEmpty() ? tr("none") : assessment.verifiedReadOperations.join(QStringLiteral(", ")),
-             assessment.implementedWriteOperations.isEmpty() ? tr("none") : assessment.implementedWriteOperations.join(QStringLiteral(", ")));
+             assessment.implementedWriteOperations.isEmpty() ? tr("none") : assessment.implementedWriteOperations.join(QStringLiteral(", ")),
+             assessment.activationVerified ? tr("yes") : tr("no"));
     recordOperation(tr("Initialization capability assessment"), expectedDevice.ipAddress,
                     assessmentStatus, assessmentDetails);
     evidence << tr("Capability assessment: %1").arg(assessmentStatus);
@@ -2883,7 +2885,9 @@ void MainWindow::openSelectedWebInterface()
         assessment.verifiedReadOperations.isEmpty() ? tr("None") : assessment.verifiedReadOperations.join(QStringLiteral(", ")));
     evidence << tr("Implemented write operations: %1").arg(
         assessment.implementedWriteOperations.isEmpty() ? tr("None") : assessment.implementedWriteOperations.join(QStringLiteral(", ")));
-    evidence << tr("Activation: %1").arg(tr("Not verified"));
+    evidence << tr("Activation adapter: %1").arg(
+        assessment.activationAdapterId.isEmpty() ? tr("No authorized vendor adapter") : assessment.activationAdapterId);
+    evidence << tr("Activation verified: %1").arg(assessment.activationVerified ? tr("Yes") : tr("No"));
     if (!assessment.diagnostics.isEmpty())
         evidence << tr("Notes: %1").arg(assessment.diagnostics.join(QStringLiteral(" | ")));
 
