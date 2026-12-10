@@ -1,4 +1,11 @@
 #include "core/initialization_engine.h"
+
+// Qt 6.11 moc emits references to QtMocHelpers in generated test metadata.
+// Keep this conditional so the project remains compatible with its Qt 6.5 minimum.
+#if __has_include(<QtCore/qtmochelpers.h>)
+#include <QtCore/qtmochelpers.h>
+#endif
+
 #include <QtTest>
 class InitializationEngineTest final : public QObject {
     Q_OBJECT
