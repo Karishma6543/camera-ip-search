@@ -1,10 +1,12 @@
 #pragma once
 
 #include "core/device_record.h"
+#include "core/initialization_engine.h"
 #include <QUrl>
 
 #include <QMainWindow>
 #include <QVector>
+#include "adapters/adapter_registry.h"
 
 class QLabel;
 class QTableWidget;
@@ -42,6 +44,8 @@ private:
     QUrl selectedCameraWebUrl() const;
     void applyFilters();
     void editSelectedLabel();
+    AdapterRegistry adapterRegistry_;
+    InitializationEngine initializationEngine_{adapterRegistry_};
     DiscoveryService *discovery_{nullptr};
     SubnetScanner *subnetScanner_{nullptr};
     QTableWidget *deviceTable_{nullptr};
