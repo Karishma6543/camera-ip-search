@@ -827,7 +827,7 @@ void MainWindow::buildUi()
                 if (!deviceTable_->item(row, 1) || deviceTable_->item(row, 1)->text() != ip) continue;
                 auto *reachabilityItem = new QTableWidgetItem(status);
                 reachabilityItem->setTextAlignment(Qt::AlignCenter);
-                reachabilityItem->setFont(QFont(QStringLiteral("Segoe UI"), 9, QFont::DemiBold));
+                reachabilityItem->setFont(QFont(QStringLiteral("Segoe UI"), 10, QFont::DemiBold));
                 if (status == QStringLiteral("Reachable")) {
                     reachabilityItem->setForeground(QColor(QStringLiteral("#176B4D")));
                     reachabilityItem->setBackground(QColor(QStringLiteral("#EAF5EF")));
@@ -2508,12 +2508,14 @@ void MainWindow::upsertDevice(DeviceRecord device)
         }
         if (column == 11 && state.compare(QStringLiteral("Reachable"), Qt::CaseInsensitive) == 0)
             stateItem->setToolTip(tr("Reachable: at least one tested TCP service accepted a connection. Streaming and login are not implied."));
-        else if (column == 11 && state.compare(QStringLiteral("Unreachable"), Qt::CaseInsensitive) == 0)
+        else if (column == 11 && (state.compare(QStringLiteral("Unreachable"), Qt::CaseInsensitive) == 0 ||
+                                  state.compare(QStringLiteral("Not reachable"), Qt::CaseInsensitive) == 0))
             stateItem->setToolTip(tr("Not reachable: no tested TCP service responded. Check power, cabling, subnet, IP address, firewall and service ports."));
         else
             stateItem->setToolTip(state);
     }
     for (int column = 1; column < deviceTable_->columnCount(); ++column) {
+        if (column == 11) continue; // Preserve the evidence-based reachability help above.
         if (auto *item = deviceTable_->item(row, column))
             item->setToolTip(item->text().isEmpty() ? tr("Not reported by this device") : item->text());
     }
