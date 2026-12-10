@@ -639,6 +639,35 @@ void MainWindow::buildUi()
     tools->addLayout(actionRow);
     root->addWidget(toolbar);
 
+    // A compact operational overview gives installers immediate scan context
+    // without replacing the detailed, filterable live-device table.
+    auto *metricsStrip = new QWidget(central);
+    metricsStrip->setObjectName(QStringLiteral("metricsStrip"));
+    auto *metricsLayout = new QHBoxLayout(metricsStrip);
+    metricsLayout->setContentsMargins(0, 0, 0, 0);
+    metricsLayout->setSpacing(10);
+    auto addMetric = [metricsStrip, metricsLayout](const QString &caption,
+                                                    QLabel **valueTarget) {
+        auto *card = new QFrame(metricsStrip);
+        card->setObjectName(QStringLiteral("metricCard"));
+        auto *layout = new QVBoxLayout(card);
+        layout->setContentsMargins(14, 9, 14, 9);
+        layout->setSpacing(2);
+        auto *captionLabel = new QLabel(caption, card);
+        captionLabel->setObjectName(QStringLiteral("metricCaption"));
+        auto *valueLabel = new QLabel(QStringLiteral("0"), card);
+        valueLabel->setObjectName(QStringLiteral("metricValue"));
+        layout->addWidget(captionLabel);
+        layout->addWidget(valueLabel);
+        metricsLayout->addWidget(card, 1);
+        *valueTarget = valueLabel;
+    };
+    addMetric(tr("LIVE DEVICES"), &liveCountMetric_);
+    addMetric(tr("REACHABLE"), &reachableMetric_);
+    addMetric(tr("NOT REACHABLE"), &unreachableMetric_);
+    addMetric(tr("CAMERAS / NVRs"), &cameraMetric_);
+    root->addWidget(metricsStrip);
+
     auto *left = new QFrame(central);
     left->setObjectName(QStringLiteral("surface"));
     auto *leftLayout = new QVBoxLayout(left);
@@ -2331,8 +2360,31 @@ void MainWindow::updateStatus(const QString &message)
 void MainWindow::updateDeviceSummary()
 {
     const int count = deviceTable_ ? deviceTable_->rowCount() : 0;
+    int reachable = 0;
+    int unreachable = 0;
+    int cameras = 0;
+    if (deviceTable_) {
+        for (int row = 0; row < count; ++row) {
+            const auto *reachability = deviceTable_->item(row, 11);
+            const QString status = reachability ? reachability->text().trimmed() : QString();
+            if (status.compare(QStringLiteral("Reachable"), Qt::CaseInsensitive) == 0)
+                ++reachable;
+            else if (status.compare(QStringLiteral("Unreachable"), Qt::CaseInsensitive) == 0 ||
+                     status.compare(QStringLiteral("Not reachable"), Qt::CaseInsensitive) == 0 ||
+                     status.compare(QStringLiteral("No response"), Qt::CaseInsensitive) == 0)
+                ++unreachable;
+            const auto *type = deviceTable_->item(row, 12);
+            if (type && (type->text().contains(QStringLiteral("camera"), Qt::CaseInsensitive) ||
+                         type->text().contains(QStringLiteral("NVR"), Qt::CaseInsensitive)))
+                ++cameras;
+        }
+    }
     if (deviceCountValue_)
         deviceCountValue_->setText(tr("%1 devices").arg(count));
+    if (liveCountMetric_) liveCountMetric_->setText(QString::number(count));
+    if (reachableMetric_) reachableMetric_->setText(QString::number(reachable));
+    if (unreachableMetric_) unreachableMetric_->setText(QString::number(unreachable));
+    if (cameraMetric_) cameraMetric_->setText(QString::number(cameras));
     if (summaryLabel_) {
         int checked = 0;
         for (int row = 0; row < count; ++row) {
