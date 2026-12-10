@@ -38,10 +38,27 @@ InitializationAssessment InitializationEngine::assess(const DeviceRecord &device
     result.implementedWriteOperations = adapter->implementedWriteOperations();
     if (!result.stableIdentityAvailable)
         result.diagnostics << QStringLiteral("Stable identity is incomplete. Sensitive network writes must remain blocked until a MAC address or manufacturer/serial pair is confirmed.");
-    // ONVIF does not define universal first-time activation or password creation.
-    result.unavailableOperations << QStringLiteral("First-time activation")
-        << QStringLiteral("Initial password creation")
-        << QStringLiteral("Vendor-specific firmware operations");
+    const CameraInitializationAdapter *activationAdapter = activationRegistry_.adapterFor(device);
+    if (activationAdapter) {
+        result.activationAdapterId = activationAdapter->id();
+        const InitializationContext context;
+        const ActivationProbeResult probe = activationAdapter->probeActivation(device, context);
+        result.activationProbeStatus = QString::number(static_cast<int>(probe.status));
+        if (!probe.isAuthoritative()) {
+            result.diagnostics << QStringLiteral("The vendor activation adapter did not return authoritative activation evidence.");
+        } else if (probe.status == ActivationStatus::AlreadyInitialized) {
+            result.activationVerified = true;
+        } else if (probe.status == ActivationStatus::ActivationRequired) {
+            result.diagnostics << QStringLiteral("The vendor adapter authoritatively reports that first-time activation is required.");
+        } else if (probe.status == ActivationStatus::AuthenticationRequired) {
+            result.diagnostics << QStringLiteral("The device requires credentials before activation status can be established.");
+        }
+    } else {
+        result.unavailableOperations << QStringLiteral("First-time activation")
+            << QStringLiteral("Initial password creation");
+        result.diagnostics << QStringLiteral("No authorized vendor activation adapter matched this device.");
+    }
+    result.unavailableOperations << QStringLiteral("Vendor-specific firmware operations");
     if (result.verifiedReadOperations.isEmpty()) {
         result.status = InitializationStatus::Unsupported;
         result.diagnostics << QStringLiteral("The adapter matched, but no verified read operations are registered.");
