@@ -7,7 +7,7 @@ private slots:
     void onvifDeviceIsNeverClaimedActivated();
 };
 void InitializationEngineTest::unknownDeviceRemainsDiscoverableButUnsupported() {
-    AdapterRegistry registry; InitializationEngine engine(registry); DeviceRecord device;
+    AdapterRegistry registry; InitializationAdapterRegistry activationRegistry; InitializationEngine engine(registry, activationRegistry); DeviceRecord device;
     device.ipAddress = QStringLiteral("192.0.2.20");
     const auto result = engine.assess(device);
     QCOMPARE(result.status, InitializationStatus::Unsupported);
