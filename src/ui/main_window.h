@@ -45,7 +45,8 @@ private:
     void applyFilters();
     void editSelectedLabel();
     AdapterRegistry adapterRegistry_;
-    InitializationEngine initializationEngine_{adapterRegistry_};
+    InitializationAdapterRegistry activationAdapterRegistry_;
+    InitializationEngine initializationEngine_{adapterRegistry_, activationAdapterRegistry_};
     DiscoveryService *discovery_{nullptr};
     SubnetScanner *subnetScanner_{nullptr};
     QTableWidget *deviceTable_{nullptr};
