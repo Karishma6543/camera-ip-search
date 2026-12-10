@@ -51,6 +51,10 @@ private:
     QLabel *summaryLabel_{nullptr};
     QLabel *inventoryEmptyState_{nullptr};
     QLabel *deviceCountValue_{nullptr};
+    QLabel *liveCountMetric_{nullptr};
+    QLabel *reachableMetric_{nullptr};
+    QLabel *unreachableMetric_{nullptr};
+    QLabel *cameraMetric_{nullptr};
     QPushButton *scanButton_{nullptr};
     QPushButton *subnetScanButton_{nullptr};
     QPushButton *reachabilityButton_{nullptr};
