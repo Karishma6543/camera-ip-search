@@ -18,6 +18,9 @@ class InitializationEngine final {
 public:
     InitializationEngine(const AdapterRegistry &registry, const InitializationAdapterRegistry &activationRegistry);
     InitializationAssessment assess(const DeviceRecord &device) const;
+    ActivationResult initialize(const DeviceRecord &device,
+                                 const InitializationCredentials &credentials,
+                                 const InitializationContext &context) const;
 private:
     const AdapterRegistry &registry_;
     const InitializationAdapterRegistry &activationRegistry_;
