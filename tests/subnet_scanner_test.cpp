@@ -8,20 +8,12 @@ class SubnetScannerTest final : public QObject
 private slots:
     void rejectsInvalidInterface();
     void rejectsEmptyInterfaceTargetList();
-    void rejectsEmptyInterfaceTargetList();
     void rejectsNetmaskPrefixMismatch();
     void rejectsPointToPointAndHostOnlySubnets();
     void validatesSubnetBoundaryAddresses();
     void aggregatesMultipleOpenPortsWithoutDuplicates();
     void cancelsAnActiveSubnetScan();
 };
-
-void SubnetScannerTest::rejectsEmptyInterfaceTargetList()
-{
-    SubnetScanner scanner;
-    QVERIFY(!scanner.start(QVector<SubnetScanner::InterfaceTarget>{}, 256));
-    QVERIFY(!scanner.isRunning());
-}
 
 void SubnetScannerTest::rejectsEmptyInterfaceTargetList()
 {
