@@ -11,7 +11,7 @@ Oxita Camera IP Search is a live network scanner, not a persistent inventory man
 - Do not hydrate the device list from files, databases, backups, or prior sessions at startup.
 - A new scan starts a fresh session and clears the prior result set before discovery begins.
 - Stopping/cancelling a scan clears the live result set and selection.
-- While live discovery is active, refresh observations and remove devices only after a bounded missed-response/reachability policy (never on one missed packet). A practical default is expiry after 3 missed discovery cycles or 20 seconds without a valid response, whichever is later; document and test the chosen policy.
+- While live discovery is active, refresh observations and remove devices only after a bounded missed-response/reachability policy (never on one missed packet). Protocol-discovery observations expire after 20 seconds without a valid response. TCP-only candidates from a one-shot bounded subnet sweep receive a 120-second session TTL so early scan results are not removed before a sweep completes.
 - When the application loses its active network session or exits, live device records are discarded. Relaunch starts empty.
 - Manual IP candidates, if retained, are session-only and disappear on stop/reset.
 - Camera initialization is available directly from the selected live result. Initialization state is transient and must not require a saved inventory record.
