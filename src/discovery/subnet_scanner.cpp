@@ -25,6 +25,11 @@ SubnetScanner::SubnetScanner(QObject *parent) : QObject(parent)
 
 bool SubnetScanner::isRunning() const { return running_; }
 
+QString SubnetScanner::probeIdentityKey(const QString &ipv4Address, quint16 port)
+{
+    return ipv4Address + QLatin1Char('|') + QString::number(port);
+}
+
 bool SubnetScanner::appendOpenPort(DeviceRecord &device, quint16 port)
 {
     const QString value = QString::number(port);
@@ -133,8 +138,10 @@ bool SubnetScanner::start(const QVector<InterfaceTarget> &targets, quint32 maxHo
             if (host != ip) {
                 const QString address = QHostAddress(host).toString();
                 for (quint16 port : kCommonDevicePorts) {
-                    const QString key = address + QLatin1Char('|') +
-                        QString::number(port) + QLatin1Char('|') + entry.ip().toString();
+                    // A target host/port is one probe even when overlapping interface
+                    // prefixes describe the same address range. Keep the first
+                    // validated source address so the probe is not duplicated.
+                    const QString key = probeIdentityKey(address, port);
                     if (queued.contains(key)) continue;
                     queued.insert(key);
                     pending_.append({address, port, entry.ip(), interface.humanReadableName()});
