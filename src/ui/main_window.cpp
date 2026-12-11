@@ -641,7 +641,7 @@ void MainWindow::buildUi()
     subnetScanButton_->setObjectName(QStringLiteral("subnetScanButton"));
     actionRow->addWidget(subnetScanButton_);
     scanButton_ = actionButton(tr("Discover cameras"), toolbar, true);
-    scanButton_->setToolTip(tr("Discover ONVIF and supported Oxita devices on the selected network interface."));
+    scanButton_->setToolTip(tr("Run ONVIF, SSDP and Oxita discovery plus a bounded TCP scan of common device services on the selected interface(s)."));
     scanButton_->setObjectName(QStringLiteral("discoverButton"));
     actionRow->addWidget(scanButton_);
     tools->addLayout(actionRow);
@@ -1181,7 +1181,7 @@ void MainWindow::buildUi()
     });
     connect(help, &QPushButton::clicked, this, [this] {
         QMessageBox::information(this, tr("Oxita Camera Device Manager — Help"),
-            tr("<b>Discover cameras</b><br>Uses ONVIF WS-Discovery and the application's supported Oxita discovery broadcast. "
+            tr("<b>Discover cameras</b><br>Runs ONVIF WS-Discovery, SSDP/UPnP, the supported Oxita discovery broadcast and a bounded TCP sweep of common camera, router and printer services on eligible IPv4 subnets. "
                "Discovery results are not a guarantee that every camera on the network was found.<br><br>"
                "<b>Scan selected subnet</b><br>Checks candidate addresses on the selected IPv4 interface. "
                "A TCP response is reachability evidence, not proof of ONVIF compatibility or camera identity.<br><br>"
