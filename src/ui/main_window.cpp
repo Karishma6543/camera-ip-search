@@ -643,7 +643,7 @@ void MainWindow::buildUi()
     subnetScanButton_->setObjectName(QStringLiteral("subnetScanButton"));
     actionRow->addWidget(subnetScanButton_);
     scanButton_ = actionButton(tr("Discover cameras"), toolbar, true);
-    scanButton_->setToolTip(tr("Run ONVIF, SSDP and Oxita discovery plus a bounded TCP scan of common device services on the selected interface(s)."));
+    scanButton_->setToolTip(tr("Run ONVIF, SSDP and Oxita discovery plus a TCP scan of up to 4,096 addresses per eligible IPv4 subnet; larger networks use a bounded 4,096-address window."));
     scanButton_->setObjectName(QStringLiteral("discoverButton"));
     actionRow->addWidget(scanButton_);
     tools->addLayout(actionRow);
@@ -1003,7 +1003,7 @@ void MainWindow::buildUi()
         }
 
         if (!targets.isEmpty()) {
-            if (!subnetScanner_->start(targets, 256)) {
+            if (!subnetScanner_->start(targets, 4096)) {
                 updateStatus(tr("Protocol discovery is active, but no eligible local IPv4 subnet could be scanned. Check adapter state and IPv4 configuration."));
             } else {
                 updateStatus(tr("Running ONVIF / SSDP / Oxita discovery plus a bounded TCP sweep across %1 active interface subnet(s).")
@@ -1183,7 +1183,7 @@ void MainWindow::buildUi()
     });
     connect(help, &QPushButton::clicked, this, [this] {
         QMessageBox::information(this, tr("Oxita Camera Device Manager — Help"),
-            tr("<b>Discover cameras</b><br>Runs ONVIF WS-Discovery, SSDP/UPnP, the supported Oxita discovery broadcast and a bounded TCP sweep of common camera, router and printer services on eligible IPv4 subnets. "
+            tr("<b>Discover cameras</b><br>Runs ONVIF WS-Discovery, SSDP/UPnP, the supported Oxita discovery broadcast and a TCP sweep of up to 4,096 addresses per eligible IPv4 subnet (larger networks use a 4,096-address window) for common camera, router and printer services. "
                "Discovery results are not a guarantee that every camera on the network was found.<br><br>"
                "<b>Scan selected subnet</b><br>Checks candidate addresses on the selected IPv4 interface. "
                "A TCP response is reachability evidence, not proof of ONVIF compatibility or camera identity.<br><br>"
