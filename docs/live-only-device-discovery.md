@@ -48,3 +48,25 @@ Oxita Camera IP Search is a live network scanner, not a persistent inventory man
 - UDP SSDP port 1900 is not incorrectly probed as TCP. The TCP fingerprint set includes common camera, NVR, management, printer and computer services.
 - Cancellation stops both protocol discovery and active/pending TCP probes. Candidate records remain for the documented 120-second TTL and are not expired while the subnet sweep is running.
 - Devices outside a larger-subnet scan window, devices with every probed TCP port filtered/closed, VLAN-separated devices and Wi-Fi clients isolated from one another can still be undiscovered. This is an explicit network-coverage limitation, not proof that no device exists.
+
+## Discovery reliability milestone — implementation status
+
+- The primary scan combines ONVIF WS-Discovery, Oxita UDP 9988, SSDP/UPnP and TCP service probes.
+- TCP probes bind to the source IPv4 address associated with the selected interface. Bind failures and zero-response totals are reported.
+- TCP candidates remain explicitly unverified until protocol or stronger identity evidence is received.
+- The TCP scanner now deduplicates identical host/port probes across overlapping interface ranges, retaining the first validated source interface for that target.
+- The default per-subnet scan window is 4,096 usable addresses. Larger networks use a bounded window; a requested full scan above the safety limit is rejected rather than silently shortened.
+- Live protocol observations and one-shot TCP candidates use separate retention policies; stopping a scan clears the live session.
+
+### Release blockers still requiring implementation or verification
+
+- Add a shared desktop/mobile scan-scope control, including explicit full-subnet confirmation and configurable limits.
+- Display interface type, IPv4 address/prefix, route selection, VPN/virtual-adapter hints and ambiguous overlapping routes. Binding a source address does not alone prove the intended physical route was selected.
+- Integrate bounded HTTP/HTTPS and RTSP fingerprints into the discovery flow; do not infer camera identity from an open port or fetch arbitrary advertised URLs.
+- Extend classification confidence and metadata for routers, printers, switches, NVR/DVRs and computers, and preserve confirmed-camera versus unverified-host distinction.
+- Add fixture-backed integration tests for ONVIF ProbeMatch, SSDP response, Oxita UDP, HTTP status/banner, RTSP OPTIONS, malformed/oversized packets, duplicate identities and conflicting MAC/IP observations.
+- Add deterministic scan-planner tests for `/16`, `/20`, `/23`, `/24`, `/30`, overlap, source-address selection, and safety-window boundaries.
+- Measure worst-case scan duration, socket concurrency, cancellation latency, CPU and memory. A large subnet multiplied by many sequential service ports can take several minutes.
+- Validate Windows/macOS/Linux firewall and permission behavior, Wi-Fi/Ethernet, VPN/virtual adapters, Wi-Fi client isolation and VLAN boundaries on real networks.
+
+Passing CI and simulator fixtures are necessary but do not prove compatibility with every camera model, firmware, network topology or operating system.
