@@ -36,3 +36,15 @@ Oxita Camera IP Search is a live network scanner, not a persistent inventory man
 - Keep device records in a session-scoped in-memory map keyed by the strongest available identity evidence, with safe IP fallback and conflict handling.
 - Never infer successful initialization from opening a browser page or from a camera merely being rediscovered.
 - Add deterministic tests for fresh scan reset, stop reset, stale expiry, transient manual candidates, and initialization from a live result.
+
+
+## Combined protocol and subnet discovery
+
+- The primary Discover action starts ONVIF WS-Discovery, Oxita UDP 9988 and SSDP/UPnP protocol probes together with a TCP service sweep.
+- With no interface selected, the TCP sweep uses every eligible active IPv4 interface; a selected interface scopes both protocol discovery and TCP probes to that interface.
+- The scanner binds each TCP connection to the source IPv4 address belonging to the target interface. It reports source-address bind failures and a specific zero-response diagnostic instead of silently presenting an unexplained empty result.
+- The automatic sweep checks all usable host addresses on subnets up to 4,096 hosts. Larger subnets use a 4,096-address window centered around the local interface address. The explicit subnet action still allows an operator to choose a full scan up to 4,096 hosts or a 256-address window.
+- TCP-only results are unverified network candidates. Multiple open ports are merged into one host record; ONVIF/Oxita/SSDP identity evidence can subsequently upgrade classification.
+- UDP SSDP port 1900 is not incorrectly probed as TCP. The TCP fingerprint set includes common camera, NVR, management, printer and computer services.
+- Cancellation stops both protocol discovery and active/pending TCP probes. Candidate records remain for the documented 120-second TTL and are not expired while the subnet sweep is running.
+- Devices outside a larger-subnet scan window, devices with every probed TCP port filtered/closed, VLAN-separated devices and Wi-Fi clients isolated from one another can still be undiscovered. This is an explicit network-coverage limitation, not proof that no device exists.
