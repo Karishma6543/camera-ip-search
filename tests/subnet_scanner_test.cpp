@@ -12,6 +12,7 @@ private slots:
     void rejectsPointToPointAndHostOnlySubnets();
     void validatesSubnetBoundaryAddresses();
     void aggregatesMultipleOpenPortsWithoutDuplicates();
+    void overlappingInterfacesShareOneHostPortProbe();
     void cancelsAnActiveSubnetScan();
 };
 
@@ -106,6 +107,17 @@ void SubnetScannerTest::aggregatesMultipleOpenPortsWithoutDuplicates()
     QVERIFY(!SubnetScanner::appendOpenPort(candidate, 80));
     QVERIFY(!SubnetScanner::appendOpenPort(candidate, 25001));
     QCOMPARE(candidate.openPorts, QStringList({QStringLiteral("80"), QStringLiteral("554"), QStringLiteral("25001")}));
+}
+
+void SubnetScannerTest::overlappingInterfacesShareOneHostPortProbe()
+{
+    const QString first = SubnetScanner::probeIdentityKey(QStringLiteral("192.0.2.55"), 554);
+    const QString overlapping = SubnetScanner::probeIdentityKey(QStringLiteral("192.0.2.55"), 554);
+    const QString differentPort = SubnetScanner::probeIdentityKey(QStringLiteral("192.0.2.55"), 80);
+    const QString differentHost = SubnetScanner::probeIdentityKey(QStringLiteral("192.0.2.56"), 554);
+    QCOMPARE(first, overlapping);
+    QVERIFY(first != differentPort);
+    QVERIFY(first != differentHost);
 }
 
 void SubnetScannerTest::cancelsAnActiveSubnetScan()
