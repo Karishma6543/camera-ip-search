@@ -423,7 +423,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
     });
     connect(subnetScanner_, &SubnetScanner::finished, this, [this](int count) {
         subnetScanButton_->setText(tr("Scan selected subnet"));
-        subnetScanButton_->setEnabled(true);
+        subnetScanButton_->setEnabled(!discovery_->isRunning());
         scanButton_->setEnabled(true);
         if (operationProgress_) operationProgress_->hide();
         updateDeviceSummary();
