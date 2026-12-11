@@ -173,7 +173,11 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
             const QDateTime lastSeen = ip
                 ? QDateTime::fromString(ip->data(Qt::UserRole + 19).toString(), Qt::ISODateWithMs)
                 : QDateTime{};
-            if (!lastSeen.isValid() || lastSeen.msecsTo(now) > 20000) {
+            // A TCP-only candidate is discovered once during a bounded sweep;
+            // allow a longer session TTL than continuously refreshed UDP observations.
+            const bool tcpCandidate = ip && ip->data(Qt::UserRole + 13).toBool();
+            const qint64 expiryMs = tcpCandidate ? 120000 : 20000;
+            if (!lastSeen.isValid() || lastSeen.msecsTo(now) > expiryMs) {
                 deviceTable_->removeRow(row);
                 removed = true;
             }
