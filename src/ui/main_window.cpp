@@ -433,10 +433,8 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
         updateDeviceSummary();
         recordOperation(tr("Subnet scan"), interfaceSelector_ ? interfaceSelector_->currentText() : QString(), tr("Completed"), tr("%1 unverified candidate(s)").arg(count));
         refreshOperationHistory();
-        updateStatus(discovery_->isRunning()
-            ? tr("Subnet TCP sweep finished — %1 unverified candidate(s). Protocol discovery remains active.")
-                  .arg(count)
-            : tr("Subnet scan finished — %1 unverified candidate(s).").arg(count));
+        // Keep the scanner's detailed completion diagnostic visible; it includes
+        // attempted probes and source-address bind failures for zero-result scans.
     });
 }
 
