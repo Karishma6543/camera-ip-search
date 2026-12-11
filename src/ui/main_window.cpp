@@ -368,10 +368,12 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
         }
     });
     connect(discovery_, &DiscoveryService::finished, this, [this](int count) {
-        scanButton_->setText(discovery_->isRunning() ? tr("Stop discovery") : tr("Discover cameras"));
+        const bool tcpSweepRunning = subnetScanner_->isRunning();
+        scanButton_->setText(tcpSweepRunning ? tr("Stop scan")
+            : (discovery_->isRunning() ? tr("Stop discovery") : tr("Discover cameras")));
         scanButton_->setEnabled(true);
-        subnetScanButton_->setEnabled(!discovery_->isRunning());
-        if (operationProgress_) operationProgress_->hide();
+        subnetScanButton_->setEnabled(!discovery_->isRunning() && !tcpSweepRunning);
+        if (operationProgress_ && !tcpSweepRunning) operationProgress_->hide();
         updateDeviceSummary();
         recordOperation(tr("Discovery"), interfaceSelector_ ? interfaceSelector_->currentText() : QString(), tr("Completed"), tr("%1 device(s) reported").arg(count));
         refreshOperationHistory();
@@ -388,6 +390,9 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
                     ? tr("Camera identity was rediscovered. Review its reported status and network details; activation is not marked complete without explicit device evidence.")
                     : tr("The selected camera could not be matched after setup. It may have changed address, be outside this interface's subnet, or not support the active discovery protocols. Initialization remains unverified."));
             });
+        } else if (subnetScanner_->isRunning()) {
+            updateStatus(tr("Protocol discovery cycle complete — %1 device(s) reported; subnet TCP sweep is still running.")
+                             .arg(count));
         } else {
             updateStatus(tr("Discovery finished — %1 device(s) found.").arg(count));
         }
@@ -424,7 +429,10 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
         updateDeviceSummary();
         recordOperation(tr("Subnet scan"), interfaceSelector_ ? interfaceSelector_->currentText() : QString(), tr("Completed"), tr("%1 unverified candidate(s)").arg(count));
         refreshOperationHistory();
-        updateStatus(tr("Subnet scan finished — %1 unverified candidate(s).").arg(count));
+        updateStatus(discovery_->isRunning()
+            ? tr("Subnet TCP sweep finished — %1 unverified candidate(s). Protocol discovery remains active.")
+                  .arg(count)
+            : tr("Subnet scan finished — %1 unverified candidate(s).").arg(count));
     });
 }
 
@@ -953,24 +961,60 @@ void MainWindow::buildUi()
         updateStatus(tr("Reachability check cancelled after %1 device(s).").arg(checked));
     });
     connect(scanButton_, &QPushButton::clicked, this, [this] {
-        if (subnetScanner_->isRunning()) {
-            updateStatus(tr("Wait for the subnet scan to finish or cancel it before starting discovery."));
-            return;
-        }
-        if (discovery_->isRunning()) {
+        if (discovery_->isRunning() || subnetScanner_->isRunning()) {
+            // The primary action controls the complete discovery session, including
+            // protocol probes and the bounded TCP sweep.
+            subnetScanner_->cancel();
             discovery_->cancel();
             scanButton_->setText(tr("Discover cameras"));
-        } else {
-            deviceTable_->setRowCount(0);
-            updateDeviceSummary();
-            scanButton_->setText(tr("Cancel discovery"));
-            subnetScanButton_->setEnabled(false);
-            if (operationProgress_) {
-                operationProgress_->setRange(0, 0);
-                operationProgress_->setFormat(tr("Discovering cameras…"));
-                operationProgress_->show();
+            scanButton_->setEnabled(true);
+            subnetScanButton_->setEnabled(true);
+            if (operationProgress_) operationProgress_->hide();
+            return;
+        }
+
+        deviceTable_->setRowCount(0);
+        updateDeviceSummary();
+        scanButton_->setText(tr("Stop scan"));
+        subnetScanButton_->setEnabled(false);
+        if (operationProgress_) {
+            operationProgress_->setRange(0, 0);
+            operationProgress_->setFormat(tr("Discovering devices…"));
+            operationProgress_->show();
+        }
+
+        const QString selectedName = interfaceSelector_->currentData().toString();
+        discovery_->start(selectedName, true);
+
+        QVector<SubnetScanner::InterfaceTarget> targets;
+        for (const QNetworkInterface &interface : QNetworkInterface::allInterfaces()) {
+            if (!selectedName.isEmpty() && interface.name() != selectedName) continue;
+            const auto flags = interface.flags();
+            if (!flags.testFlag(QNetworkInterface::IsUp) ||
+                !flags.testFlag(QNetworkInterface::IsRunning) ||
+                flags.testFlag(QNetworkInterface::IsLoopBack))
+                continue;
+            for (const QNetworkAddressEntry &entry : interface.addressEntries()) {
+                if (SubnetScanner::isUsableSubnet(entry))
+                    targets.append({interface, entry});
             }
-            discovery_->start(interfaceSelector_->currentData().toString(), true);
+        }
+
+        if (!targets.isEmpty()) {
+            if (!subnetScanner_->start(targets, 256)) {
+                updateStatus(tr("Protocol discovery is active, but no eligible local IPv4 subnet could be scanned. Check adapter state and IPv4 configuration."));
+            } else {
+                updateStatus(tr("Running ONVIF / SSDP / Oxita discovery plus a bounded TCP sweep across %1 active interface subnet(s).")
+                                 .arg(targets.size()));
+            }
+        } else {
+            updateStatus(tr("Running ONVIF / SSDP / Oxita discovery. No eligible IPv4 subnet is available for the TCP sweep."));
+        }
+
+        if (!discovery_->isRunning() && !subnetScanner_->isRunning()) {
+            scanButton_->setText(tr("Discover cameras"));
+            subnetScanButton_->setEnabled(true);
+            if (operationProgress_) operationProgress_->hide();
         }
     });
     connect(subnetScanButton_, &QPushButton::clicked, this, [this] {
