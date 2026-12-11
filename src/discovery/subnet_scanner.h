@@ -65,5 +65,7 @@ private:
     int candidates_{0};
     int completedProbes_{0};
     int totalProbes_{0};
+    int noResponseProbes_{0};
+    int sourceBindFailures_{0};
     int maxConcurrent_{48};
 };
