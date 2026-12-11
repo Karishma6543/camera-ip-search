@@ -72,6 +72,8 @@ bool SubnetScanner::start(const QVector<InterfaceTarget> &targets, quint32 maxHo
     candidates_ = 0;
     completedProbes_ = 0;
     totalProbes_ = 0;
+    noResponseProbes_ = 0;
+    sourceBindFailures_ = 0;
 
     const quint32 scanLimit = maxHosts == 0 ? 4096U : qMin(maxHosts, 4096U);
     QSet<QString> queued;
@@ -211,6 +213,7 @@ void SubnetScanner::launchProbe(const PendingProbe &task)
     // Bind the source address before connecting so the OS cannot route a
     // multi-NIC scan through a different adapter.
     if (!socket->bind(task.sourceAddress)) {
+        ++sourceBindFailures_;
         completeProbe(socket, false);
         return;
     }
@@ -236,6 +239,7 @@ void SubnetScanner::completeProbe(QTcpSocket *socket, bool connected)
     }
     active_.erase(it);
     ++completedProbes_;
+    if (!connected) ++noResponseProbes_;
     emit progressChanged(completedProbes_, totalProbes_, candidates_);
 
     if (connected) {
@@ -272,7 +276,14 @@ void SubnetScanner::finishIfDone()
     if (!running_ || !pending_.isEmpty() || !active_.isEmpty()) return;
     scheduler_.stop();
     running_ = false;
-    emit statusChanged(tr("Subnet scan complete. %1 unverified candidate(s) found.")
-                           .arg(candidates_));
+    if (candidates_ == 0) {
+        emit statusChanged(tr("Subnet scan complete: no TCP service responded across %1 checks. "
+                              "%2 source-address bind failure(s) occurred. "
+                              "Closed/filtered ports do not prove a device is absent; check the selected NIC, subnet and firewall.")
+                               .arg(totalProbes_).arg(sourceBindFailures_));
+    } else {
+        emit statusChanged(tr("Subnet scan complete. %1 unverified candidate(s) found from %2 checks; %3 had no TCP response and %4 source binds failed.")
+                               .arg(candidates_).arg(totalProbes_).arg(noResponseProbes_).arg(sourceBindFailures_));
+    }
     emit finished(candidates_);
 }
