@@ -103,7 +103,6 @@ QString interfaceTypeLabel(QNetworkInterface::InterfaceType type)
     case QNetworkInterface::Virtual: return QObject::tr("Virtual / possible VPN");
     case QNetworkInterface::Ethernet: return QObject::tr("Ethernet");
     case QNetworkInterface::Wifi: return QObject::tr("Wi-Fi");
-    case QNetworkInterface::Ieee80211: return QObject::tr("802.11");
     case QNetworkInterface::Unknown: return QObject::tr("Unknown adapter");
     }
     return QObject::tr("Unknown adapter");
