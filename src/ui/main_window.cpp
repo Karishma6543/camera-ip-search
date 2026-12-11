@@ -96,6 +96,19 @@ QGroupBox *panel(const QString &title, QWidget *parent)
     return box;
 }
 
+QString interfaceTypeLabel(QNetworkInterface::InterfaceType type)
+{
+    switch (type) {
+    case QNetworkInterface::Loopback: return QObject::tr("Loopback");
+    case QNetworkInterface::Virtual: return QObject::tr("Virtual / possible VPN");
+    case QNetworkInterface::Ethernet: return QObject::tr("Ethernet");
+    case QNetworkInterface::Wifi: return QObject::tr("Wi-Fi");
+    case QNetworkInterface::Ieee80211: return QObject::tr("802.11");
+    case QNetworkInterface::Unknown: return QObject::tr("Unknown adapter");
+    }
+    return QObject::tr("Unknown adapter");
+}
+
 QString interfaceForConflictProbe(const QString &requestedName, const QString &targetText)
 {
     const QString requested = requestedName.trimmed();
@@ -498,10 +511,26 @@ void MainWindow::populateInterfaces()
         }
         QString label = interface.humanReadableName().isEmpty()
             ? interface.name() : interface.humanReadableName();
+        label += tr(" · %1").arg(interfaceTypeLabel(interface.type()));
+        QStringList ipv4Summary;
+        for (const QNetworkAddressEntry &entry : interface.addressEntries()) {
+            if (entry.ip().protocol() == QAbstractSocket::IPv4Protocol &&
+                !entry.ip().isLoopback() && entry.prefixLength() >= 1) {
+                ipv4Summary << QStringLiteral("%1/%2")
+                    .arg(entry.ip().toString()).arg(entry.prefixLength());
+            }
+        }
+        if (!ipv4Summary.isEmpty())
+            label += tr(" · %1").arg(ipv4Summary.join(QStringLiteral(", ")));
         if (!isUp) label += tr(" (disabled)");
         else if (!isRunning) label += tr(" (link down)");
         else if (!hasIpv4) label += tr(" (link up — waiting for IPv4)");
         interfaceSelector_->addItem(label, interface.name());
+        interfaceSelector_->setItemData(interfaceSelector_->count() - 1,
+            tr("Adapter: %1\nInterface: %2\nIPv4: %3")
+                .arg(interfaceTypeLabel(interface.type()), interface.name(),
+                     ipv4Summary.isEmpty() ? tr("Not configured") : ipv4Summary.join(QStringLiteral(", "))),
+            Qt::ToolTipRole);
     }
     if (interfaceCount == 0)
         interfaceSelector_->addItem(tr("No network adapters available"), QString());
