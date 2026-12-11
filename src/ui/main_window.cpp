@@ -176,8 +176,10 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
             // A TCP-only candidate is discovered once during a bounded sweep;
             // allow a longer session TTL than continuously refreshed UDP observations.
             const bool tcpCandidate = ip && ip->data(Qt::UserRole + 13).toBool();
+            const bool subnetSweepActive = subnetScanner_ && subnetScanner_->isRunning();
             const qint64 expiryMs = tcpCandidate ? 120000 : 20000;
-            if (!lastSeen.isValid() || lastSeen.msecsTo(now) > expiryMs) {
+            if (!lastSeen.isValid() ||
+                (lastSeen.msecsTo(now) > expiryMs && !(tcpCandidate && subnetSweepActive))) {
                 deviceTable_->removeRow(row);
                 removed = true;
             }
