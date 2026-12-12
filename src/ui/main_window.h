@@ -43,6 +43,7 @@ private:
     void updateDeviceSummary();
     void upsertDevice(DeviceRecord device);
     void addManualDevice();
+    void planDifferentSubnetRecovery();
     void openSelectedWebInterface();
     QUrl selectedCameraWebUrl() const;
     void applyFilters();
@@ -67,6 +68,7 @@ private:
     QLabel *cameraMetric_{nullptr};
     QPushButton *scanButton_{nullptr};
     QPushButton *subnetScanButton_{nullptr};
+    QPushButton *subnetRecoveryButton_{nullptr};
     QPushButton *reachabilityButton_{nullptr};
     ReachabilityChecker *reachabilityChecker_{nullptr};
     QLineEdit *searchEdit_{nullptr};
