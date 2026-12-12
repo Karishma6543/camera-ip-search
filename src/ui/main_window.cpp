@@ -619,12 +619,12 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
                 tr("The camera is now recorded at %1. If the camera is no longer reachable from this computer, reconnect using the new address before attempting another change.")
                     .arg(updatedDevice.ipAddress));
             recovery.setDetailedText(
-                tr("Suggested recovery steps:\\n"
-                   "1. Confirm that your computer is connected to the camera's new subnet.\\n"
-                   "2. Open the camera at %1 using a browser or ONVIF client.\\n"
-                   "3. Check the IPv4 address, subnet mask and default gateway on the camera.\\n"
-                   "4. Correct the gateway manually in the camera interface if it is still incorrect.\\n"
-                   "5. Return to this application and run discovery again.\\n\\n"
+                tr("Suggested recovery steps:\n"
+                   "1. Confirm that your computer is connected to the camera's new subnet.\n"
+                   "2. Open the camera at %1 using a browser or ONVIF client.\n"
+                   "3. Check the IPv4 address, subnet mask and default gateway on the camera.\n"
+                   "4. Correct the gateway manually in the camera interface if it is still incorrect.\n"
+                   "5. Return to this application and run discovery again.\n\n"
                    "The application does not automatically roll back a verified IP change.")
                     .arg(updatedDevice.ipAddress));
             recovery.setStandardButtons(QMessageBox::Ok);
@@ -3075,13 +3075,13 @@ void MainWindow::planDifferentSubnetRecovery()
         report << tr("Suggested temporary host address: %1/%2")
             .arg(plan.temporaryHostAddress).arg(plan.temporaryHostPrefixLength);
     if (!plan.manualSteps.isEmpty())
-        report << tr("\\nMANUAL STEPS\\n%1").arg(plan.manualSteps.join(QStringLiteral("\\n")));
+        report << tr("\nMANUAL STEPS\n%1").arg(plan.manualSteps.join(QStringLiteral("\n")));
     if (!plan.restorationSteps.isEmpty())
-        report << tr("\\nRESTORATION STEPS\\n%1").arg(plan.restorationSteps.join(QStringLiteral("\\n")));
-    report << tr("\\nNo OS network settings are changed by this workflow. A suggested address is not proof of vacancy; verify it independently before applying it.");
+        report << tr("\nRESTORATION STEPS\n%1").arg(plan.restorationSteps.join(QStringLiteral("\n")));
+    report << tr("\nNo OS network settings are changed by this workflow. A suggested address is not proof of vacancy; verify it independently before applying it.");
     recordOperation(tr("Different-subnet recovery plan"), cameraAddress,
-        QString::number(static_cast<int>(plan.state)), report.join(QLatin1Char('\\n')));
-    QMessageBox::information(this, tr("Recovery plan · manual only"), report.join(QLatin1Char('\\n')));
+        QString::number(static_cast<int>(plan.state)), report.join(QLatin1Char('\n')));
+    QMessageBox::information(this, tr("Recovery plan · manual only"), report.join(QLatin1Char('\n')));
 }
 
 void MainWindow::addManualDevice()
