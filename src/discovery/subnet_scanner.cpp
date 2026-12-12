@@ -181,7 +181,8 @@ bool SubnetScanner::start(const QVector<InterfaceTarget> &targets, quint32 maxHo
 
 void SubnetScanner::cancel()
 {
-    if (!running_ && active_.isEmpty()) return;
+    if (!running_ && active_.isEmpty() && activeIcmp_.isEmpty() &&
+        pending_.isEmpty() && pendingIcmp_.isEmpty()) return;
     scheduler_.stop();
     running_ = false;
     pending_.clear();
@@ -247,7 +248,7 @@ void SubnetScanner::launchIcmpProbe(const PendingIcmpProbe &task)
                            QStringLiteral("-W"), QString::number(kIcmpTimeoutMs),
                            QStringLiteral("-S"), task.sourceAddress.toString(), task.ip});
 #else
-    process->setProgram(QStringLiteral("/bin/ping"));
+    process->setProgram(QStringLiteral("ping"));
     process->setArguments({QStringLiteral("-n"), QStringLiteral("-c"), QStringLiteral("1"),
                            QStringLiteral("-W"), QStringLiteral("1"),
                            QStringLiteral("-I"), task.sourceAddress.toString(), task.ip});
