@@ -82,13 +82,28 @@ void ReachabilityChecker::checkNextDevice()
                 !networkInterface.flags().testFlag(QNetworkInterface::IsRunning) ||
                 networkInterface.flags().testFlag(QNetworkInterface::IsLoopBack))
                 break;
+            const QHostAddress targetAddress(device.ipAddress.trimmed());
+            QHostAddress fallbackAddress;
+            bool targetOk = false;
+            const quint32 targetValue = targetAddress.toIPv4Address(&targetOk);
             for (const QNetworkAddressEntry &entry : networkInterface.addressEntries()) {
-                if (entry.ip().protocol() == QAbstractSocket::IPv4Protocol &&
-                    !entry.ip().isLoopback()) {
+                if (entry.ip().protocol() != QAbstractSocket::IPv4Protocol ||
+                    entry.ip().isLoopback())
+                    continue;
+                if (fallbackAddress.isNull())
+                    fallbackAddress = entry.ip();
+                bool localOk = false;
+                bool maskOk = false;
+                const quint32 localValue = entry.ip().toIPv4Address(&localOk);
+                const quint32 maskValue = entry.netmask().toIPv4Address(&maskOk);
+                if (targetOk && localOk && maskOk &&
+                    (targetValue & maskValue) == (localValue & maskValue)) {
                     sourceAddress_ = entry.ip();
                     break;
                 }
             }
+            if (sourceAddress_.isNull())
+                sourceAddress_ = fallbackAddress;
             break;
         }
         if (!foundInterface || sourceAddress_.isNull()) {
