@@ -3294,6 +3294,27 @@ QUrl MainWindow::selectedCameraWebUrl() const
     return endpoint.has_value() ? endpoint->url : QUrl{};
 }
 
+void MainWindow::openSelectedLiveView()
+{
+    const int row = selectedDeviceRow();
+    if (row < 0 || !deviceTable_) return;
+    const auto *ipItem = deviceTable_->item(row, 1);
+    const QString cameraIp = ipItem ? ipItem->text().trimmed() : QString();
+    QHostAddress parsedAddress;
+    if (!parsedAddress.setAddress(cameraIp) ||
+        parsedAddress.protocol() != QAbstractSocket::IPv4Protocol) {
+        QMessageBox::warning(this, tr("Camera address unavailable"),
+            tr("Select a discovered device with a valid IPv4 address before opening live view."));
+        return;
+    }
+    if (subnetScanner_ && subnetScanner_->isRunning()) {
+        updateStatus(tr("Stop the subnet scan before opening camera live view."));
+        return;
+    }
+    CameraLiveViewDialog dialog(cameraIp, this);
+    dialog.exec();
+}
+
 void MainWindow::openSelectedWebInterface()
 {
     const int row = selectedDeviceRow();
