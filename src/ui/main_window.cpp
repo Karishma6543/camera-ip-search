@@ -74,6 +74,7 @@
 #include <QDateTime>
 #include <QSysInfo>
 #include <QSaveFile>
+#include <QProcess>
 #include <QRegularExpression>
 #include <QSet>
 #include <QMenu>
@@ -234,6 +235,79 @@ QString systemRouteDiagnostics(const QNetworkInterface &interface)
         details << QObject::tr("Default gateway: /proc/net/route is unavailable");
     }
     details << QObject::tr("DHCP state and per-interface DNS: not exposed by this read-only Linux route probe");
+#elif defined(Q_OS_MACOS)
+    // macOS exposes interface-scoped route and DHCP lease information through
+    // read-only system utilities. Missing lease options remain Unknown; they
+    // are never inferred to mean DHCP is disabled.
+    QProcess routeProcess;
+    routeProcess.start(QStringLiteral("/sbin/route"),
+        {QStringLiteral("-n"), QStringLiteral("get"), QStringLiteral("-ifscope"),
+         interface.name(), QStringLiteral("default")});
+    if (routeProcess.waitForFinished(1200) &&
+        routeProcess.exitStatus() == QProcess::NormalExit &&
+        routeProcess.exitCode() == 0) {
+        const QString output = QString::fromLocal8Bit(routeProcess.readAllStandardOutput());
+        const QRegularExpression gatewayExpression(
+            QStringLiteral(R"(\\bgateway:\\s*((?:[0-9]{1,3}\\.){3}[0-9]{1,3}))"),
+            QRegularExpression::CaseInsensitiveOption);
+        const auto match = gatewayExpression.match(output);
+        QHostAddress gateway;
+        if (match.hasMatch() && gateway.setAddress(match.captured(1)) &&
+            gateway.protocol() == QAbstractSocket::IPv4Protocol)
+            details << QObject::tr("Default gateway: %1").arg(gateway.toString());
+        else
+            details << QObject::tr("Default gateway: No IPv4 gateway reported for this interface.");
+    } else {
+        details << QObject::tr("Default gateway: Interface-scoped route lookup unavailable.");
+    }
+
+    QProcess leaseProcess;
+    leaseProcess.start(QStringLiteral("/usr/sbin/ipconfig"),
+        {QStringLiteral("getpacket"), interface.name()});
+    const bool leaseAvailable = leaseProcess.waitForFinished(1200) &&
+        leaseProcess.exitStatus() == QProcess::NormalExit &&
+        leaseProcess.exitCode() == 0;
+    const QString leaseOutput = QString::fromLocal8Bit(leaseProcess.readAllStandardOutput());
+    if (leaseAvailable) {
+        details << QObject::tr("DHCP client: Enabled (DHCP lease packet available).");
+        const QRegularExpression serverExpression(
+            QStringLiteral(R"(server_identifier\\s*\\(ip\\)\\s*:\\s*((?:[0-9]{1,3}\\.){3}[0-9]{1,3}))"),
+            QRegularExpression::CaseInsensitiveOption);
+        const auto serverMatch = serverExpression.match(leaseOutput);
+        QHostAddress server;
+        if (serverMatch.hasMatch() && server.setAddress(serverMatch.captured(1)) &&
+            server.protocol() == QAbstractSocket::IPv4Protocol)
+            details << QObject::tr("DHCP server: %1").arg(server.toString());
+        else
+            details << QObject::tr("DHCP server: Not reported in the current lease packet.");
+    } else {
+        details << QObject::tr("DHCP client state: Unknown (no DHCP lease packet was returned).");
+        details << QObject::tr("DHCP server: Unknown.");
+    }
+
+    QProcess dnsProcess;
+    dnsProcess.start(QStringLiteral("/usr/sbin/ipconfig"),
+        {QStringLiteral("getoption"), interface.name(), QStringLiteral("domain_name_server")});
+    QStringList dnsServers;
+    if (dnsProcess.waitForFinished(1200) &&
+        dnsProcess.exitStatus() == QProcess::NormalExit &&
+        dnsProcess.exitCode() == 0) {
+        const QString output = QString::fromLocal8Bit(dnsProcess.readAllStandardOutput());
+        const QRegularExpression ipv4Expression(
+            QStringLiteral(R"((?:[0-9]{1,3}\\.){3}[0-9]{1,3})"));
+        auto matches = ipv4Expression.globalMatch(output);
+        while (matches.hasNext()) {
+            QHostAddress address;
+            const QString candidate = matches.next().captured(0);
+            if (address.setAddress(candidate) &&
+                address.protocol() == QAbstractSocket::IPv4Protocol &&
+                !dnsServers.contains(address.toString()))
+                dnsServers << address.toString();
+        }
+    }
+    details << QObject::tr("DHCP-provided DNS servers: %1").arg(
+        dnsServers.isEmpty() ? QObject::tr("Not reported") : dnsServers.join(QStringLiteral(", ")));
+    details << QObject::tr("Static per-interface DNS configuration is not inferred by this DHCP-option probe.");
 #else
     Q_UNUSED(interface);
     details << QObject::tr("Default gateway / DHCP / DNS details are not exposed by this platform adapter.");
