@@ -25,6 +25,7 @@
 #include "discovery/subnet_scanner.h"
 #include "discovery/reachability_checker.h"
 #include "discovery/ip_conflict_probe.h"
+#include "discovery/safe_subnet_recovery.h"
 #include "adapters/network_config_validator.h"
 
 #include <QAbstractItemView>
@@ -618,12 +619,12 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
                 tr("The camera is now recorded at %1. If the camera is no longer reachable from this computer, reconnect using the new address before attempting another change.")
                     .arg(updatedDevice.ipAddress));
             recovery.setDetailedText(
-                tr("Suggested recovery steps:\\n"
-                   "1. Confirm that your computer is connected to the camera's new subnet.\\n"
-                   "2. Open the camera at %1 using a browser or ONVIF client.\\n"
-                   "3. Check the IPv4 address, subnet mask and default gateway on the camera.\\n"
-                   "4. Correct the gateway manually in the camera interface if it is still incorrect.\\n"
-                   "5. Return to this application and run discovery again.\\n\\n"
+                tr("Suggested recovery steps:\n"
+                   "1. Confirm that your computer is connected to the camera's new subnet.\n"
+                   "2. Open the camera at %1 using a browser or ONVIF client.\n"
+                   "3. Check the IPv4 address, subnet mask and default gateway on the camera.\n"
+                   "4. Correct the gateway manually in the camera interface if it is still incorrect.\n"
+                   "5. Return to this application and run discovery again.\n\n"
                    "The application does not automatically roll back a verified IP change.")
                     .arg(updatedDevice.ipAddress));
             recovery.setStandardButtons(QMessageBox::Ok);
@@ -938,6 +939,10 @@ void MainWindow::buildUi()
     subnetScanButton_->setToolTip(tr("Find unverified hosts on the selected interface subnet; candidates are not confirmed cameras."));
     subnetScanButton_->setObjectName(QStringLiteral("subnetScanButton"));
     actionRow->addWidget(subnetScanButton_);
+    subnetRecoveryButton_ = actionButton(tr("Recover different subnet"), toolbar);
+    subnetRecoveryButton_->setObjectName(QStringLiteral("subnetRecoveryButton"));
+    subnetRecoveryButton_->setToolTip(tr("Build a safe temporary-IP plan and preserve the original adapter settings for manual restoration. No host network settings are changed."));
+    actionRow->addWidget(subnetRecoveryButton_);
     scanButton_ = actionButton(tr("Discover cameras"), toolbar, true);
     scanButton_->setToolTip(tr("Run ONVIF, SSDP and Oxita discovery plus a TCP scan of up to 4,096 addresses per eligible IPv4 subnet; larger networks use a bounded 4,096-address window."));
     scanButton_->setObjectName(QStringLiteral("discoverButton"));
@@ -1283,6 +1288,7 @@ void MainWindow::buildUi()
         refreshOperationHistory();
         updateStatus(tr("Reachability check cancelled after %1 device(s).").arg(checked));
     });
+    connect(subnetRecoveryButton_, &QPushButton::clicked, this, &MainWindow::planDifferentSubnetRecovery);
     connect(scanButton_, &QPushButton::clicked, this, [this] {
         if (discovery_->isRunning() || subnetScanner_->isRunning()) {
             // The primary action controls the complete discovery session, including
@@ -3013,6 +3019,70 @@ void MainWindow::upsertDevice(DeviceRecord device)
 
 
 
+
+void MainWindow::planDifferentSubnetRecovery()
+{
+    const QString selectedName = interfaceSelector_ ? interfaceSelector_->currentData().toString() : QString();
+    QNetworkInterface selectedInterface;
+    for (const QNetworkInterface &candidate : QNetworkInterface::allInterfaces()) {
+        if ((!selectedName.isEmpty() && candidate.name() == selectedName) ||
+            (selectedName.isEmpty() && interfaceSelector_ &&
+             candidate.humanReadableName() == interfaceSelector_->currentText())) {
+            selectedInterface = candidate;
+            break;
+        }
+    }
+    if (!selectedInterface.isValid()) {
+        QMessageBox::warning(this, tr("Select camera network"),
+            tr("Select the Ethernet or Wi-Fi adapter connected to the camera network first."));
+        return;
+    }
+    QNetworkAddressEntry hostEntry;
+    bool foundAddress = false;
+    for (const QNetworkAddressEntry &entry : selectedInterface.addressEntries()) {
+        if (entry.ip().protocol() == QAbstractSocket::IPv4Protocol &&
+            entry.prefixLength() >= 1 && entry.prefixLength() <= 30) {
+            hostEntry = entry;
+            foundAddress = true;
+            break;
+        }
+    }
+    if (!foundAddress) {
+        QMessageBox::warning(this, tr("Host prefix unavailable"),
+            tr("The selected adapter has no verified IPv4 address/prefix. Recovery planning is blocked rather than guessing."));
+        return;
+    }
+    bool ok = false;
+    const QString cameraAddress = QInputDialog::getText(this, tr("Different-subnet recovery"),
+        tr("Camera IPv4 address:"), QLineEdit::Normal, QString(), &ok).trimmed();
+    if (!ok || cameraAddress.isEmpty()) return;
+    const int cameraPrefix = QInputDialog::getInt(this, tr("Camera subnet"),
+        tr("Camera IPv4 prefix length (1–30):"), 24, 1, 30, 1, &ok);
+    if (!ok) return;
+    const QString gateway = QInputDialog::getText(this, tr("Original adapter settings"),
+        tr("Current default gateway (leave blank if unknown):"), QLineEdit::Normal, QString(), &ok).trimmed();
+    if (!ok) return;
+    const QStringList modes{tr("DHCP"), tr("Static"), tr("Unknown")};
+    const QString mode = QInputDialog::getItem(this, tr("Original adapter settings"),
+        tr("Current host configuration mode:"), modes, 2, false, &ok);
+    if (!ok) return;
+
+    const auto plan = SafeSubnetRecovery::buildPlan(cameraAddress, cameraPrefix,
+        {hostEntry.ip().toString(), hostEntry.prefixLength(), gateway, mode},
+        gateway.isEmpty() ? QSet<QString>{} : QSet<QString>{gateway});
+    QStringList report{plan.diagnostic};
+    if (!plan.temporaryHostAddress.isEmpty())
+        report << tr("Suggested temporary host address: %1/%2")
+            .arg(plan.temporaryHostAddress).arg(plan.temporaryHostPrefixLength);
+    if (!plan.manualSteps.isEmpty())
+        report << tr("\nMANUAL STEPS\n%1").arg(plan.manualSteps.join(QStringLiteral("\n")));
+    if (!plan.restorationSteps.isEmpty())
+        report << tr("\nRESTORATION STEPS\n%1").arg(plan.restorationSteps.join(QStringLiteral("\n")));
+    report << tr("\nNo OS network settings are changed by this workflow. A suggested address is not proof of vacancy; verify it independently before applying it.");
+    recordOperation(tr("Different-subnet recovery plan"), cameraAddress,
+        QString::number(static_cast<int>(plan.state)), report.join(QLatin1Char('\n')));
+    QMessageBox::information(this, tr("Recovery plan · manual only"), report.join(QLatin1Char('\n')));
+}
 
 void MainWindow::addManualDevice()
 {
