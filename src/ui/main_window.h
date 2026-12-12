@@ -45,6 +45,7 @@ private:
     void addManualDevice();
     void planDifferentSubnetRecovery();
     void openSelectedWebInterface();
+    void openSelectedLiveView();
     QUrl selectedCameraWebUrl() const;
     void applyFilters();
     void editSelectedLabel();

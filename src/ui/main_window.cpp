@@ -14,6 +14,7 @@
 #endif
 #include "main_window.h"
 #include "camera_browser_dialog.h"
+#include "camera_live_view_dialog.h"
 #include "core/diagnostic_log.h"
 #include "core/device_identity.h"
 #include "core/device_classifier.h"
@@ -925,6 +926,11 @@ void MainWindow::buildUi()
     renameButton->setEnabled(false);
     renameButton->setObjectName(QStringLiteral("renameLabelButton"));
     actionRow->addWidget(renameButton);
+    auto *liveViewButton = actionButton(tr("Live view"), toolbar);
+    liveViewButton->setObjectName(QStringLiteral("liveViewButton"));
+    liveViewButton->setToolTip(tr("Open an RTSP stream for the selected camera. Stream path and credentials are supplied for this session only."));
+    liveViewButton->setEnabled(false);
+    actionRow->addWidget(liveViewButton);
     initializeSelectedButton_ = actionButton(tr("Initialize device"), toolbar, true);
     initializeSelectedButton_->setObjectName(QStringLiteral("initializeSelectedDeviceButton"));
     initializeSelectedButton_->setToolTip(tr("Open the selected discovered device's own setup experience inside Oxita, then rediscover and verify its identity."));
@@ -1475,7 +1481,8 @@ void MainWindow::buildUi()
     });
     connect(openWebButton_, &QPushButton::clicked, this, &MainWindow::openSelectedWebInterface);
     connect(initializeSelectedButton_, &QPushButton::clicked, this, &MainWindow::openSelectedWebInterface);
-    connect(deviceTable_, &QTableWidget::itemSelectionChanged, this, [this] {
+    connect(liveViewButton, &QPushButton::clicked, this, &MainWindow::openSelectedLiveView);
+    connect(deviceTable_, &QTableWidget::itemSelectionChanged, this, [this, liveViewButton] {
         const int row = selectedDeviceRow();
         const bool hasSelection = row >= 0;
         const auto *ipItem = hasSelection ? deviceTable_->item(row, 1) : nullptr;
@@ -1488,6 +1495,7 @@ void MainWindow::buildUi()
             !ipItem->data(Qt::UserRole + 7).toString().isEmpty() &&
             ipItem->data(Qt::UserRole + 16).toBool();
         openWebButton_->setEnabled(hasSelection);
+        if (liveViewButton) liveViewButton->setEnabled(hasSelection);
         if (initializeSelectedButton_) initializeSelectedButton_->setEnabled(hasSelection);
         refreshDeviceButton_->setEnabled(hasOnvifService);
         if (auto *button = findChild<QPushButton *>(QStringLiteral("renameLabelButton")))
@@ -3284,6 +3292,27 @@ QUrl MainWindow::selectedCameraWebUrl() const
     const CameraWebEndpointDetector detector;
     const auto endpoint = detector.detect(host, observedPorts);
     return endpoint.has_value() ? endpoint->url : QUrl{};
+}
+
+void MainWindow::openSelectedLiveView()
+{
+    const int row = selectedDeviceRow();
+    if (row < 0 || !deviceTable_) return;
+    const auto *ipItem = deviceTable_->item(row, 1);
+    const QString cameraIp = ipItem ? ipItem->text().trimmed() : QString();
+    QHostAddress parsedAddress;
+    if (!parsedAddress.setAddress(cameraIp) ||
+        parsedAddress.protocol() != QAbstractSocket::IPv4Protocol) {
+        QMessageBox::warning(this, tr("Camera address unavailable"),
+            tr("Select a discovered device with a valid IPv4 address before opening live view."));
+        return;
+    }
+    if (subnetScanner_ && subnetScanner_->isRunning()) {
+        updateStatus(tr("Stop the subnet scan before opening camera live view."));
+        return;
+    }
+    CameraLiveViewDialog dialog(cameraIp, this);
+    dialog.exec();
 }
 
 void MainWindow::openSelectedWebInterface()
