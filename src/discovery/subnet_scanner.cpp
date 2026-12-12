@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <QSet>
 #include <QProcess>
+#include <QElapsedTimer>
 
 namespace {
 constexpr int kConnectTimeoutMs = 900;
@@ -12,10 +13,12 @@ constexpr int kIcmpTimeoutMs = 1400;
 // Common management, printing, file-sharing and camera services. Port 25001
 // is listed for CPUNC in the official CP PLUS Orange NVR manual. A positive TCP
 // response only creates an unverified candidate; it does not identify a vendor.
-const QVector<quint16> kCommonDevicePorts{
-    22, 23, 53, 80, 81, 135, 139, 443, 445, 515, 554, 631,
-    2869, 3389, 5000, 5001, 5357, 7547, 8000, 8001, 8080, 8081,
-    8443, 8554, 8899, 9000, 9100, 25001, 34567, 37777
+const QVector<quint16> kFastDevicePorts{
+    80, 443, 554, 8000, 8080, 8554, 8899, 34567, 37777, 25001
+};
+const QVector<quint16> kDeepDevicePorts{
+    22, 23, 53, 81, 135, 139, 445, 515, 631, 2869, 3389,
+    5000, 5001, 5357, 7547, 8001, 8081, 8443, 9000, 9100
 };
 }
 
@@ -74,6 +77,7 @@ bool SubnetScanner::start(const QVector<InterfaceTarget> &targets, quint32 maxHo
 
     cancel();
     pending_.clear();
+    pendingDeep_.clear();
     pendingIcmp_.clear();
     active_.clear();
     activeIcmp_.clear();
@@ -83,6 +87,7 @@ bool SubnetScanner::start(const QVector<InterfaceTarget> &targets, quint32 maxHo
     totalProbes_ = 0;
     noResponseProbes_ = 0;
     sourceBindFailures_ = 0;
+    elapsedTimer_.start();
 
     const quint32 scanLimit = maxHosts == 0 ? 4096U : qMin(maxHosts, 4096U);
     QSet<QString> queued;
@@ -146,14 +151,19 @@ bool SubnetScanner::start(const QVector<InterfaceTarget> &targets, quint32 maxHo
                     queuedHosts.insert(address);
                     pendingIcmp_.append({address, entry.ip(), interface.humanReadableName()});
                 }
-                for (quint16 port : kCommonDevicePorts) {
-                    // A target host/port is one probe even when overlapping interface
-                    // prefixes describe the same address range. Keep the first
-                    // validated source address so the probe is not duplicated.
+                // Queue only fast, camera-relevant services first. Less common
+                // management/printing ports are deferred until the fast phase ends.
+                for (quint16 port : kFastDevicePorts) {
                     const QString key = probeIdentityKey(address, port);
                     if (queued.contains(key)) continue;
                     queued.insert(key);
                     pending_.append({address, port, entry.ip(), interface.humanReadableName()});
+                }
+                for (quint16 port : kDeepDevicePorts) {
+                    const QString key = probeIdentityKey(address, port);
+                    if (queued.contains(key)) continue;
+                    queued.insert(key);
+                    pendingDeep_.append({address, port, entry.ip(), interface.humanReadableName()});
                 }
             }
             if (host == scanLast) break;
@@ -169,9 +179,10 @@ bool SubnetScanner::start(const QVector<InterfaceTarget> &targets, quint32 maxHo
         return false;
     }
 
-    totalProbes_ = pending_.size() + pendingIcmp_.size();
-    emit statusChanged(tr("Scanning %1 interface subnet(s): %2 ICMP checks and %3 TCP connection checks queued.")
-                           .arg(acceptedSubnets).arg(pendingIcmp_.size()).arg(pending_.size()));
+    totalProbes_ = pending_.size() + pendingDeep_.size() + pendingIcmp_.size();
+    emit phaseChanged(tr("Fast discovery"));
+    emit statusChanged(tr("Fast scan started across %1 subnet(s): %2 ICMP checks and %3 priority TCP checks queued; %4 deep checks will follow.")
+                           .arg(acceptedSubnets).arg(pendingIcmp_.size()).arg(pending_.size()).arg(pendingDeep_.size()));
     emit progressChanged(completedProbes_, totalProbes_, candidates_);
     running_ = true;
     scheduler_.start();
@@ -186,6 +197,7 @@ void SubnetScanner::cancel()
     scheduler_.stop();
     running_ = false;
     pending_.clear();
+    pendingDeep_.clear();
     const auto probes = active_;
     active_.clear();
     const auto icmpProbes = activeIcmp_;
@@ -216,6 +228,13 @@ void SubnetScanner::schedule()
 
     // Interleave ICMP and TCP work. Launching the entire ICMP queue first can
     // delay TCP-only cameras for minutes on large subnets where echo is blocked.
+    if (pending_.isEmpty() && pendingIcmp_.isEmpty() &&
+        active_.isEmpty() && activeIcmp_.isEmpty() && !pendingDeep_.isEmpty()) {
+        pending_.swap(pendingDeep_);
+        emit phaseChanged(tr("Deep scan"));
+        emit statusChanged(tr("Fast scan complete. Continuing with %1 lower-priority service checks.")
+                               .arg(pending_.size()));
+    }
     while (active_.size() + activeIcmp_.size() < maxConcurrent_ &&
            (!pendingIcmp_.isEmpty() || !pending_.isEmpty())) {
         const bool launchIcmp = !pendingIcmp_.isEmpty() &&
@@ -392,7 +411,7 @@ void SubnetScanner::completeProbe(QTcpSocket *socket, bool connected)
 
 void SubnetScanner::finishIfDone()
 {
-    if (!running_ || !pending_.isEmpty() || !pendingIcmp_.isEmpty() ||
+    if (!running_ || !pending_.isEmpty() || !pendingDeep_.isEmpty() || !pendingIcmp_.isEmpty() ||
         !active_.isEmpty() || !activeIcmp_.isEmpty()) return;
     scheduler_.stop();
     running_ = false;
@@ -405,5 +424,6 @@ void SubnetScanner::finishIfDone()
         emit statusChanged(tr("Subnet scan complete. %1 unverified candidate(s) found from %2 ICMP/TCP checks; %3 checks had no response and %4 TCP source binds failed.")
                                .arg(candidates_).arg(totalProbes_).arg(noResponseProbes_).arg(sourceBindFailures_));
     }
+    emit phaseChanged(tr("Complete"));
     emit finished(candidates_);
 }
