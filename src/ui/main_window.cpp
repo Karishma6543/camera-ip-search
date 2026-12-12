@@ -243,7 +243,7 @@ QString systemRouteDiagnostics(const QNetworkInterface &interface)
     routeProcess.start(QStringLiteral("/sbin/route"),
         {QStringLiteral("-n"), QStringLiteral("get"), QStringLiteral("-ifscope"),
          interface.name(), QStringLiteral("default")});
-    if (routeProcess.waitForFinished(1200) &&
+    if (routeProcess.waitForFinished(500) &&
         routeProcess.exitStatus() == QProcess::NormalExit &&
         routeProcess.exitCode() == 0) {
         const QString output = QString::fromLocal8Bit(routeProcess.readAllStandardOutput());
@@ -264,7 +264,7 @@ QString systemRouteDiagnostics(const QNetworkInterface &interface)
     QProcess leaseProcess;
     leaseProcess.start(QStringLiteral("/usr/sbin/ipconfig"),
         {QStringLiteral("getpacket"), interface.name()});
-    const bool leaseAvailable = leaseProcess.waitForFinished(1200) &&
+    const bool leaseAvailable = leaseProcess.waitForFinished(500) &&
         leaseProcess.exitStatus() == QProcess::NormalExit &&
         leaseProcess.exitCode() == 0;
     const QString leaseOutput = QString::fromLocal8Bit(leaseProcess.readAllStandardOutput());
@@ -289,7 +289,7 @@ QString systemRouteDiagnostics(const QNetworkInterface &interface)
     dnsProcess.start(QStringLiteral("/usr/sbin/ipconfig"),
         {QStringLiteral("getoption"), interface.name(), QStringLiteral("domain_name_server")});
     QStringList dnsServers;
-    if (dnsProcess.waitForFinished(1200) &&
+    if (dnsProcess.waitForFinished(500) &&
         dnsProcess.exitStatus() == QProcess::NormalExit &&
         dnsProcess.exitCode() == 0) {
         const QString output = QString::fromLocal8Bit(dnsProcess.readAllStandardOutput());
