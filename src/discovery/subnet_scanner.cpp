@@ -4,9 +4,11 @@
 #include <QTimer>
 #include <algorithm>
 #include <QSet>
+#include <QProcess>
 
 namespace {
-constexpr int kConnectTimeoutMs = 450;
+constexpr int kConnectTimeoutMs = 900;
+constexpr int kIcmpTimeoutMs = 1400;
 // Common management, printing, file-sharing and camera services. Port 25001
 // is listed for CPUNC in the official CP PLUS Orange NVR manual. A positive TCP
 // response only creates an unverified candidate; it does not identify a vendor.
@@ -72,7 +74,9 @@ bool SubnetScanner::start(const QVector<InterfaceTarget> &targets, quint32 maxHo
 
     cancel();
     pending_.clear();
+    pendingIcmp_.clear();
     active_.clear();
+    activeIcmp_.clear();
     discoveredCandidates_.clear();
     candidates_ = 0;
     completedProbes_ = 0;
@@ -82,6 +86,7 @@ bool SubnetScanner::start(const QVector<InterfaceTarget> &targets, quint32 maxHo
 
     const quint32 scanLimit = maxHosts == 0 ? 4096U : qMin(maxHosts, 4096U);
     QSet<QString> queued;
+    QSet<QString> queuedHosts;
     int acceptedSubnets = 0;
 
     for (const InterfaceTarget &target : targets) {
@@ -137,6 +142,10 @@ bool SubnetScanner::start(const QVector<InterfaceTarget> &targets, quint32 maxHo
         for (quint32 host = scanFirst;; ++host) {
             if (host != ip) {
                 const QString address = QHostAddress(host).toString();
+                if (!queuedHosts.contains(address)) {
+                    queuedHosts.insert(address);
+                    pendingIcmp_.append({address, entry.ip(), interface.humanReadableName()});
+                }
                 for (quint16 port : kCommonDevicePorts) {
                     // A target host/port is one probe even when overlapping interface
                     // prefixes describe the same address range. Keep the first
@@ -155,14 +164,14 @@ bool SubnetScanner::start(const QVector<InterfaceTarget> &targets, quint32 maxHo
                                .arg(interface.humanReadableName()));
     }
 
-    if (pending_.isEmpty()) {
+    if (pending_.isEmpty() && pendingIcmp_.isEmpty()) {
         emit statusChanged(tr("No eligible IPv4 subnet addresses were available to scan. Check the selected adapter, IPv4 address and subnet mask."));
         return false;
     }
 
-    totalProbes_ = pending_.size();
-    emit statusChanged(tr("Scanning %1 interface subnet(s): %2 TCP connection checks queued.")
-                           .arg(acceptedSubnets).arg(totalProbes_));
+    totalProbes_ = pending_.size() + pendingIcmp_.size();
+    emit statusChanged(tr("Scanning %1 interface subnet(s): %2 ICMP checks and %3 TCP connection checks queued.")
+                           .arg(acceptedSubnets).arg(pendingIcmp_.size()).arg(pending_.size()));
     emit progressChanged(completedProbes_, totalProbes_, candidates_);
     running_ = true;
     scheduler_.start();
@@ -178,6 +187,16 @@ void SubnetScanner::cancel()
     pending_.clear();
     const auto probes = active_;
     active_.clear();
+    const auto icmpProbes = activeIcmp_;
+    activeIcmp_.clear();
+    pendingIcmp_.clear();
+    for (const IcmpProbe &probe : icmpProbes) {
+        if (probe.process) {
+            probe.process->kill();
+            probe.process->waitForFinished(100);
+            probe.process->deleteLater();
+        }
+    }
     for (const Probe &probe : probes) {
         if (probe.timeout) probe.timeout->stop();
         if (probe.socket) {
@@ -193,11 +212,94 @@ void SubnetScanner::cancel()
 void SubnetScanner::schedule()
 {
     if (!running_) return;
-    while (active_.size() < maxConcurrent_ && !pending_.isEmpty()) {
+    while (active_.size() + activeIcmp_.size() < maxConcurrent_ && !pendingIcmp_.isEmpty()) {
+        const PendingIcmpProbe task = pendingIcmp_.takeLast();
+        launchIcmpProbe(task);
+    }
+    while (active_.size() + activeIcmp_.size() < maxConcurrent_ && !pending_.isEmpty()) {
         const PendingProbe task = pending_.takeLast();
         launchProbe(task);
     }
     finishIfDone();
+}
+
+void SubnetScanner::launchIcmpProbe(const PendingIcmpProbe &task)
+{
+    auto *process = new QProcess(this);
+    activeIcmp_.append({process, task.ip, task.interfaceName});
+    connect(process, qOverload<int, QProcess::ExitStatus>(&QProcess::finished),
+            this, [this, process](int exitCode, QProcess::ExitStatus status) {
+        completeIcmpProbe(process, status == QProcess::NormalExit && exitCode == 0);
+    });
+    connect(process, &QProcess::errorOccurred, this,
+            [this, process](QProcess::ProcessError error) {
+        if (error == QProcess::FailedToStart)
+            completeIcmpProbe(process, false);
+    });
+#ifdef Q_OS_WIN
+    process->setProgram(QStringLiteral("ping"));
+    process->setArguments({QStringLiteral("-n"), QStringLiteral("1"),
+                           QStringLiteral("-w"), QString::number(kIcmpTimeoutMs),
+                           QStringLiteral("-S"), task.sourceAddress.toString(), task.ip});
+#elif defined(Q_OS_MACOS)
+    process->setProgram(QStringLiteral("/sbin/ping"));
+    process->setArguments({QStringLiteral("-n"), QStringLiteral("-c"), QStringLiteral("1"),
+                           QStringLiteral("-W"), QString::number(kIcmpTimeoutMs),
+                           QStringLiteral("-S"), task.sourceAddress.toString(), task.ip});
+#else
+    process->setProgram(QStringLiteral("/bin/ping"));
+    process->setArguments({QStringLiteral("-n"), QStringLiteral("-c"), QStringLiteral("1"),
+                           QStringLiteral("-W"), QStringLiteral("1"),
+                           QStringLiteral("-I"), task.sourceAddress.toString(), task.ip});
+#endif
+    process->start();
+    QTimer::singleShot(kIcmpTimeoutMs + 250, process, [this, process] {
+        const auto it = std::find_if(activeIcmp_.cbegin(), activeIcmp_.cend(),
+            [process](const IcmpProbe &probe) { return probe.process == process; });
+        if (it == activeIcmp_.cend()) return;
+        process->kill();
+        completeIcmpProbe(process, false);
+    });
+}
+
+void SubnetScanner::completeIcmpProbe(QProcess *process, bool responded)
+{
+    auto it = std::find_if(activeIcmp_.begin(), activeIcmp_.end(),
+        [process](const IcmpProbe &probe) { return probe.process == process; });
+    if (it == activeIcmp_.end()) return;
+    const QString ip = it->ip;
+    const QString interfaceName = it->interfaceName;
+    activeIcmp_.erase(it);
+    if (process) process->deleteLater();
+    ++completedProbes_;
+    if (responded) {
+        auto candidate = discoveredCandidates_.find(ip);
+        if (candidate == discoveredCandidates_.end()) {
+            DeviceRecord record;
+            record.id = ip;
+            record.ipAddress = ip;
+            record.manufacturer = QStringLiteral("Unknown");
+            record.model = QStringLiteral("Unverified network device");
+            record.activationState = QStringLiteral("Unverified");
+            record.discoverySources << QStringLiteral("ICMP echo");
+            record.interfaceName = interfaceName;
+            record.isCandidate = true;
+            candidate = discoveredCandidates_.insert(ip, record);
+            ++candidates_;
+        } else if (!candidate->discoverySources.contains(QStringLiteral("ICMP echo"))) {
+            candidate->discoverySources << QStringLiteral("ICMP echo");
+        }
+        emit candidateFound(candidate.value());
+    } else {
+        ++noResponseProbes_;
+    }
+    emit progressChanged(completedProbes_, totalProbes_, candidates_);
+    if (running_) {
+        schedule();
+        if (pending_.isEmpty() && pendingIcmp_.isEmpty() &&
+            active_.isEmpty() && activeIcmp_.isEmpty())
+            finishIfDone();
+    }
 }
 
 void SubnetScanner::launchProbe(const PendingProbe &task)
@@ -280,16 +382,17 @@ void SubnetScanner::completeProbe(QTcpSocket *socket, bool connected)
 
 void SubnetScanner::finishIfDone()
 {
-    if (!running_ || !pending_.isEmpty() || !active_.isEmpty()) return;
+    if (!running_ || !pending_.isEmpty() || !pendingIcmp_.isEmpty() ||
+        !active_.isEmpty() || !activeIcmp_.isEmpty()) return;
     scheduler_.stop();
     running_ = false;
     if (candidates_ == 0) {
-        emit statusChanged(tr("Subnet scan complete: no TCP service responded across %1 checks. "
-                              "%2 source-address bind failure(s) occurred. "
-                              "Closed/filtered ports do not prove a device is absent; check the selected NIC, subnet and firewall.")
+        emit statusChanged(tr("Subnet scan complete: no ICMP or TCP response across %1 checks. "
+                              "%2 TCP source-address bind failure(s) occurred. "
+                              "ICMP may be blocked and closed/filtered TCP ports do not prove a device is absent; check the selected NIC, subnet, VLAN and firewall.")
                                .arg(totalProbes_).arg(sourceBindFailures_));
     } else {
-        emit statusChanged(tr("Subnet scan complete. %1 unverified candidate(s) found from %2 checks; %3 had no TCP response and %4 source binds failed.")
+        emit statusChanged(tr("Subnet scan complete. %1 unverified candidate(s) found from %2 ICMP/TCP checks; %3 checks had no response and %4 TCP source binds failed.")
                                .arg(candidates_).arg(totalProbes_).arg(noResponseProbes_).arg(sourceBindFailures_));
     }
     emit finished(candidates_);
