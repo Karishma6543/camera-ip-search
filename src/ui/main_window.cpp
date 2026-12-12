@@ -977,10 +977,10 @@ void MainWindow::buildUi()
     addMetric(tr("REACHABLE"), &reachableMetric_);
     addMetric(tr("NOT REACHABLE"), &unreachableMetric_);
     addMetric(tr("CAMERAS / NVRs"), &cameraMetric_);
-    root->addWidget(metricsStrip);
+    metricsStrip->hide(); // Keep live metric values available internally without a bulky dashboard row.
 
     auto *left = new QFrame(central);
-    left->setObjectName(QStringLiteral("surface"));
+    left->setObjectName(QStringLiteral("deviceListPanel"));
     auto *leftLayout = new QVBoxLayout(left);
     leftLayout->setContentsMargins(12, 11, 12, 12);
     leftLayout->setSpacing(8);
@@ -1106,7 +1106,7 @@ void MainWindow::buildUi()
 
     leftLayout->addWidget(resultTabs, 1);
 
-    auto *workspaceNavigation = new QFrame(central);
+    auto *workspaceNavigation = new QFrame(left);
     workspaceNavigation->setObjectName(QStringLiteral("workspaceNavigation"));
     auto *navigationLayout = new QHBoxLayout(workspaceNavigation);
     navigationLayout->setContentsMargins(10, 3, 10, 3);
@@ -1122,7 +1122,7 @@ void MainWindow::buildUi()
     workspaceTabs->addTab(tr("Operation History"));
     navigationLayout->addWidget(workspaceTabs);
     navigationLayout->addStretch();
-    root->addWidget(workspaceNavigation);
+    leftLayout->addWidget(workspaceNavigation);
 
     auto *rightWorkspace = new QFrame(central);
     rightWorkspace->setObjectName(QStringLiteral("rightWorkspacePanel"));
