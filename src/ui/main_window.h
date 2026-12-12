@@ -33,9 +33,6 @@ private:
     QWidget *makeInfoTab(QWidget *parent);
     QWidget *makeMaintenanceTab(QWidget *parent);
     QWidget *makeHistoryTab(QWidget *parent);
-    void loadSavedInventory();
-    void saveInventoryRecord(const DeviceRecord &device);
-    void persistOperationHistory();
     void recordOperation(const QString &operation, const QString &target, const QString &outcome, const QString &details);
     void refreshOperationHistory();
     void exportDiagnosticBundle();
@@ -43,6 +40,7 @@ private:
     void updateDeviceSummary();
     void upsertDevice(DeviceRecord device);
     void addManualDevice();
+    void planDifferentSubnetRecovery();
     void openSelectedWebInterface();
     QUrl selectedCameraWebUrl() const;
     void applyFilters();
@@ -54,8 +52,6 @@ private:
     SubnetScanner *subnetScanner_{nullptr};
     QTableWidget *deviceTable_{nullptr};
     QTableWidget *historyTable_{nullptr};
-    QTableWidget *savedInventoryTable_{nullptr};
-    QVector<DeviceRecord> savedInventory_;
     QLabel *statusLabel_{nullptr};
     QProgressBar *operationProgress_{nullptr};
     QLabel *summaryLabel_{nullptr};
@@ -67,6 +63,7 @@ private:
     QLabel *cameraMetric_{nullptr};
     QPushButton *scanButton_{nullptr};
     QPushButton *subnetScanButton_{nullptr};
+    QPushButton *subnetRecoveryButton_{nullptr};
     QPushButton *reachabilityButton_{nullptr};
     ReachabilityChecker *reachabilityChecker_{nullptr};
     QLineEdit *searchEdit_{nullptr};
