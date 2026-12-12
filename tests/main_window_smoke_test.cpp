@@ -25,6 +25,8 @@
 #include <QHeaderView>
 #include <QProgressBar>
 #include <QSplitter>
+#include <QFrame>
+#include <QVBoxLayout>
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QTimer>
@@ -43,6 +45,7 @@ private slots:
     void officialOxitaLogoIsBundledAndDisplayed();
     void exposesAllWorkspacesAndAutomationControls();
     void inventoryStartsWithGuidanceAndCompactColumns();
+    void workspaceNavigationIsAnchoredBelowDeviceTable();
     void initializeActionUsesEmbeddedCameraSetupWorkflow();
     void networkInterfaceHotplugMonitorIsEnabled();
     void liveDevicesExpireAfterDisconnect();
@@ -62,6 +65,23 @@ private slots:
     void shutdownAbortsActiveOnvifEnrichment();
     void sendsAndVerifiesOnvifFactoryResetRequest();
 };
+
+void MainWindowSmokeTest::workspaceNavigationIsAnchoredBelowDeviceTable()
+{
+    QStandardPaths::setTestModeEnabled(true);
+    MainWindow window;
+    auto *listPanel = window.findChild<QFrame *>(QStringLiteral("deviceListPanel"));
+    auto *navigation = window.findChild<QFrame *>(QStringLiteral("workspaceNavigation"));
+    auto *splitter = window.findChild<QSplitter *>(QStringLiteral("mainWorkspaceSplitter"));
+    QVERIFY(listPanel);
+    QVERIFY(navigation);
+    QVERIFY(splitter);
+    QCOMPARE(navigation->parentWidget(), static_cast<QWidget *>(listPanel));
+    QCOMPARE(splitter->widget(0), static_cast<QWidget *>(listPanel));
+    auto *layout = qobject_cast<QVBoxLayout *>(listPanel->layout());
+    QVERIFY(layout);
+    QCOMPARE(layout->indexOf(navigation), layout->count() - 1);
+}
 
 void MainWindowSmokeTest::initializeActionUsesEmbeddedCameraSetupWorkflow()
 {
