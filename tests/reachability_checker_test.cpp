@@ -13,6 +13,7 @@ private slots:
     void cancelsAnActiveCheck();
     void ignoresOverlappingStartAndChecksOriginalDevice();
     void reportsFailedTcpProbesAsUnreachable();
+    void selectedInterfaceUnavailableIsNotChecked();
 };
 
 void ReachabilityCheckerTest::completesEmptyInput()
@@ -82,6 +83,18 @@ void ReachabilityCheckerTest::ignoresOverlappingStartAndChecksOriginalDevice()
     QVERIFY(!checker.isRunning());
 }
 
+
+void ReachabilityCheckerTest::selectedInterfaceUnavailableIsNotChecked()
+{
+    ReachabilityChecker checker;
+    QSignalSpy checked(&checker, &ReachabilityChecker::deviceChecked);
+    DeviceRecord device;
+    device.ipAddress = QStringLiteral("192.0.2.10");
+    device.interfaceName = QStringLiteral("oxita-interface-that-does-not-exist");
+    checker.start(QVector<DeviceRecord>{device});
+    QCOMPARE(checked.count(), 1);
+    QCOMPARE(checked.first().at(1).toString(), QStringLiteral("Not checked"));
+}
 
 void ReachabilityCheckerTest::reportsFailedTcpProbesAsUnreachable()
 {
