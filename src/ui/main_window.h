@@ -103,6 +103,7 @@ private:
     QTimer *interfaceRefreshTimer_{nullptr};
     QTimer *liveExpiryTimer_{nullptr};
     QString interfaceInventoryFingerprint_;
+    QString lastScanScopeSummary_;
     DeviceRecord pendingCameraVerification_;
     bool pendingCameraVerificationActive_{false};
     bool pendingCameraIdentityMatched_{false};
