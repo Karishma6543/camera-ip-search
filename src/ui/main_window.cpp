@@ -74,8 +74,11 @@
 #include <QMetaObject>
 #include <QPointer>
 #ifdef Q_OS_WIN
-#include <iphlpapi.h>
+// Include Winsock before any Qt/Windows headers to avoid legacy winsock.h conflicts.
+#include <winsock2.h>
 #include <ws2tcpip.h>
+#include <windows.h>
+#include <iphlpapi.h>
 #elif defined(Q_OS_LINUX)
 #include <QTextStream>
 #endif
