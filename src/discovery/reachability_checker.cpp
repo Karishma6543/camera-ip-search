@@ -1,6 +1,7 @@
 #include "reachability_checker.h"
 #include <QDateTime>
 #include <QSet>
+#include <QNetworkInterface>
 
 namespace {
 const QStringList commonPorts = {
@@ -67,6 +68,49 @@ void ReachabilityChecker::checkNextDevice()
     }
     completed_ = false;
     portIndex_ = 0;
+    sourceAddress_ = QHostAddress();
+    const DeviceRecord &device = devices_.at(deviceIndex_);
+    const QString requestedInterface = device.interfaceName.trimmed();
+    if (!requestedInterface.isEmpty()) {
+        bool foundInterface = false;
+        for (const QNetworkInterface &networkInterface : QNetworkInterface::allInterfaces()) {
+            if (networkInterface.name() != requestedInterface &&
+                networkInterface.humanReadableName() != requestedInterface)
+                continue;
+            foundInterface = true;
+            if (!networkInterface.flags().testFlag(QNetworkInterface::IsUp) ||
+                !networkInterface.flags().testFlag(QNetworkInterface::IsRunning) ||
+                networkInterface.flags().testFlag(QNetworkInterface::IsLoopBack))
+                break;
+            const QHostAddress targetAddress(device.ipAddress.trimmed());
+            QHostAddress fallbackAddress;
+            bool targetOk = false;
+            const quint32 targetValue = targetAddress.toIPv4Address(&targetOk);
+            for (const QNetworkAddressEntry &entry : networkInterface.addressEntries()) {
+                if (entry.ip().protocol() != QAbstractSocket::IPv4Protocol ||
+                    entry.ip().isLoopback())
+                    continue;
+                if (fallbackAddress.isNull())
+                    fallbackAddress = entry.ip();
+                bool localOk = false;
+                bool maskOk = false;
+                const quint32 localValue = entry.ip().toIPv4Address(&localOk);
+                const quint32 maskValue = entry.netmask().toIPv4Address(&maskOk);
+                if (targetOk && localOk && maskOk &&
+                    (targetValue & maskValue) == (localValue & maskValue)) {
+                    sourceAddress_ = entry.ip();
+                    break;
+                }
+            }
+            if (sourceAddress_.isNull())
+                sourceAddress_ = fallbackAddress;
+            break;
+        }
+        if (!foundInterface || sourceAddress_.isNull()) {
+            completeCurrent(QStringLiteral("Not checked"));
+            return;
+        }
+    }
     QSet<QString> uniquePorts;
     ports_.clear();
     const QStringList candidates = devices_.at(deviceIndex_).openPorts + commonPorts;
@@ -98,6 +142,13 @@ void ReachabilityChecker::tryNextPort()
     bool ok = false;
     const quint16 port = ports_.at(portIndex_++).toUShort(&ok);
     if (!ok) { tryNextPort(); return; }
+    // Bind each attempt to the selected interface instead of allowing the
+    // operating system to choose a different route (for example, Wi-Fi).
+    socket_->abort();
+    if (!sourceAddress_.isNull() && !socket_->bind(sourceAddress_, 0)) {
+        completeCurrent(QStringLiteral("Not checked"));
+        return;
+    }
     attemptInProgress_ = true;
     timeout_.start(550);
     socket_->connectToHost(devices_.at(deviceIndex_).ipAddress.trimmed(), port);

@@ -142,7 +142,7 @@ void DeviceIdentityTest::strongIdentityMatchesAfterAddressChange()
     observed.serialNumber.clear();
     observed.manufacturer.clear();
     observed.onvifEndpoint = expected.onvifEndpoint;
-    QVERIFY(DeviceIdentity::hasStrongMatch(expected, observed));
+    QVERIFY(!DeviceIdentity::hasStrongMatch(expected, observed));
 }
 
 void DeviceIdentityTest::strongIdentityRejectsIpOnlyAndConflictingMacs()
@@ -160,6 +160,19 @@ void DeviceIdentityTest::strongIdentityRejectsIpOnlyAndConflictingMacs()
     observed.macAddress = QStringLiteral("00:11:22:33:44:66");
     observed.serialNumber = expected.serialNumber;
     observed.manufacturer = expected.manufacturer;
+    observed.onvifEndpoint = expected.onvifEndpoint;
+    QVERIFY(!DeviceIdentity::hasStrongMatch(expected, observed));
+
+    expected.macAddress.clear();
+    expected.serialNumber.clear();
+    expected.manufacturer.clear();
+    observed.macAddress.clear();
+    observed.serialNumber.clear();
+    observed.manufacturer.clear();
+    expected.hardwareId = QStringLiteral("MODEL-REV-A");
+    observed.hardwareId = expected.hardwareId;
+    QVERIFY(!DeviceIdentity::hasStrongMatch(expected, observed));
+    expected.onvifEndpoint = QStringLiteral("urn:uuid:camera-identity");
     observed.onvifEndpoint = expected.onvifEndpoint;
     QVERIFY(!DeviceIdentity::hasStrongMatch(expected, observed));
 }

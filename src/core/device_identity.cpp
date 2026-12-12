@@ -1,12 +1,13 @@
 #include "device_identity.h"
+#include <QRegularExpression>
 
 
 namespace {
 QString normalizedMac(const QString &value)
 {
     QString result = value.trimmed().toUpper();
-    result.replace('-', ':');
-    return result;
+    result.remove(QRegularExpression(QStringLiteral("[^0-9A-F]")));
+    return result.size() == 12 ? result : QString();
 }
 
 bool sameNonEmpty(const QString &left, const QString &right)
@@ -99,9 +100,11 @@ bool hasStrongMatch(const DeviceRecord &expected, const DeviceRecord &observatio
         return true;
     if (conflictingMacs(expected.macAddress, observation.macAddress))
         return false;
-    if (sameNonEmpty(expected.onvifEndpoint, observation.onvifEndpoint))
-        return true;
+    // Endpoint references aid rediscovery but are not unique enough to
+    // authorize a sensitive network write.
     return sameNonEmpty(expected.serialNumber, observation.serialNumber) &&
+           isKnownValue(expected.manufacturer) &&
+           isKnownValue(observation.manufacturer) &&
            sameNonEmpty(expected.manufacturer, observation.manufacturer);
 }
 
