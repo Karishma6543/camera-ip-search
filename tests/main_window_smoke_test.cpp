@@ -44,7 +44,7 @@ private slots:
     void noInventoryDatabaseIsCreated();
     void officialOxitaLogoIsBundledAndDisplayed();
     void exposesAllWorkspacesAndAutomationControls();
-    void inventoryStartsWithGuidanceAndCompactColumns();
+    void inventoryStartsWithGuidanceAndCompactColumns();\n    void deviceInspectorKeepsTechnicalDetailsCollapsed();
     void workspaceNavigationIsAnchoredBelowDeviceTable();
     void initializeActionUsesEmbeddedCameraSetupWorkflow();
     void networkInterfaceHotplugMonitorIsEnabled();
@@ -229,6 +229,25 @@ void MainWindowSmokeTest::exposesAllWorkspacesAndAutomationControls()
     const auto status = window.findChild<QLabel *>(QStringLiteral("applicationStatus"));
     QVERIFY(status);
     QVERIFY(status->text().contains(QStringLiteral("Add or discover devices")));
+}
+
+void MainWindowSmokeTest::deviceInspectorKeepsTechnicalDetailsCollapsed()
+{
+    QStandardPaths::setTestModeEnabled(true);
+    MainWindow window;
+    auto *technical = window.findChild<QGroupBox *>(QStringLiteral("technicalDetailsPanel"));
+    auto *network = window.findChild<QGroupBox *>(QStringLiteral("networkAdapterDetailsPanel"));
+    QVERIFY(technical);
+    QVERIFY(network);
+    QVERIFY(!technical->isChecked());
+    QVERIFY(!network->isChecked());
+    auto *details = window.findChild<QLabel *>(QStringLiteral("deviceDetails"));
+    QVERIFY(details);
+    QVERIFY(details->parentWidget()->isHidden());
+    technical->setChecked(true);
+    QVERIFY(!details->parentWidget()->isHidden());
+    technical->setChecked(false);
+    QVERIFY(details->parentWidget()->isHidden());
 }
 
 void MainWindowSmokeTest::inventoryStartsWithGuidanceAndCompactColumns()
