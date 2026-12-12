@@ -685,16 +685,28 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
     });
     connect(subnetScanner_, &SubnetScanner::candidateFound, this, &MainWindow::upsertDevice);
     connect(subnetScanner_, &SubnetScanner::statusChanged, this, &MainWindow::updateStatus);
+    connect(subnetScanner_, &SubnetScanner::phaseChanged, this, [this](const QString &phase) {
+        scanPhase_ = phase;
+        if (scanProgressLabel_) scanProgressLabel_->setText(phase + tr(" — preparing progress…"));
+    });
     connect(subnetScanner_, &SubnetScanner::progressChanged, this,
             [this](int completed, int total, int candidates) {
         if (total > 0) {
+            const qint64 elapsedSeconds = scanElapsedTimer_.isValid() ? scanElapsedTimer_.elapsed() / 1000 : 0;
+            const QString elapsed = QStringLiteral("%1:%2")
+                .arg(elapsedSeconds / 60, 2, 10, QLatin1Char('0'))
+                .arg(elapsedSeconds % 60, 2, 10, QLatin1Char('0'));
             if (operationProgress_) {
                 operationProgress_->setRange(0, total);
                 operationProgress_->setValue(completed);
-                operationProgress_->setFormat(tr("Subnet %1 / %2").arg(completed).arg(total));
+                operationProgress_->setFormat(tr("%1 • %2 / %3").arg(scanPhase_).arg(completed).arg(total));
             }
-            updateStatus(tr("Subnet scan: %1 / %2 connection checks completed; %3 unverified candidate(s) found.")
-                             .arg(completed).arg(total).arg(candidates));
+            if (scanProgressLabel_) {
+                scanProgressLabel_->setText(tr("%1  |  %2 / %3 checks  |  %4 device(s) found  |  %5 elapsed")
+                    .arg(scanPhase_).arg(completed).arg(total).arg(candidates).arg(elapsed));
+            }
+            updateStatus(tr("%1: %2 / %3 checks completed; %4 unverified candidate(s) found; elapsed %5.")
+                             .arg(scanPhase_).arg(completed).arg(total).arg(candidates).arg(elapsed));
         }
     });
     connect(subnetScanner_, &SubnetScanner::cancelled, this, [this](int count) {
@@ -702,6 +714,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
         subnetScanButton_->setEnabled(true);
         scanButton_->setEnabled(true);
         if (operationProgress_) operationProgress_->hide();
+        if (scanProgressLabel_) scanProgressLabel_->setText(tr("Scan cancelled — %1 device candidate(s) found so far.").arg(count));
         recordOperation(tr("Subnet scan"), interfaceSelector_ ? interfaceSelector_->currentText() : QString(),
                         tr("Cancelled"), tr("%1 unverified candidate(s) found before cancellation").arg(count));
         refreshOperationHistory();
@@ -712,6 +725,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
         subnetScanButton_->setEnabled(!discovery_->isRunning());
         scanButton_->setEnabled(true);
         if (operationProgress_) operationProgress_->hide();
+        if (scanProgressLabel_) scanProgressLabel_->setText(tr("Scan complete — %1 device candidate(s) found.").arg(count));
         updateDeviceSummary();
         recordOperation(tr("Subnet scan"), interfaceSelector_ ? interfaceSelector_->currentText() : QString(), tr("Completed"), tr("%1 unverified candidate(s)").arg(count));
         refreshOperationHistory();
@@ -965,6 +979,10 @@ void MainWindow::buildUi()
     scanButton_->setObjectName(QStringLiteral("discoverButton"));
     actionRow->addWidget(scanButton_);
     tools->addLayout(actionRow);
+    scanProgressLabel_ = mutedLabel(tr("Ready to scan — discovered devices will appear as soon as they respond."), toolbar);
+    scanProgressLabel_->setObjectName(QStringLiteral("scanProgressLabel"));
+    scanProgressLabel_->setMinimumHeight(22);
+    tools->addWidget(scanProgressLabel_);
     root->addWidget(toolbar);
 
     // A compact operational overview gives installers immediate scan context
@@ -1329,6 +1347,9 @@ void MainWindow::buildUi()
         deviceTable_->setRowCount(0);
         updateDeviceSummary();
         applyFilters();
+        scanElapsedTimer_.start();
+        scanPhase_ = tr("Fast discovery");
+        if (scanProgressLabel_) scanProgressLabel_->setText(tr("Starting parallel protocol and fast subnet discovery…"));
         scanButton_->setText(tr("Stop scan"));
         subnetScanButton_->setEnabled(false);
         if (operationProgress_) {
