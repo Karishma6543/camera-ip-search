@@ -975,9 +975,30 @@ void MainWindow::buildUi()
     subnetRecoveryButton_->setToolTip(tr("Build a safe temporary-IP plan and preserve the original adapter settings for manual restoration. No host network settings are changed."));
     actionRow->addWidget(subnetRecoveryButton_);
     scanButton_ = actionButton(tr("Discover cameras"), toolbar, true);
-    scanButton_->setToolTip(tr("Run ONVIF, SSDP and Oxita discovery plus a TCP scan of up to 4,096 addresses per eligible IPv4 subnet; larger networks use a bounded 4,096-address window."));
+    scanButton_->setToolTip(tr("Run fast ONVIF, SSDP and Oxita discovery alongside prioritized subnet checks, then continue with a deeper service scan."));
     scanButton_->setObjectName(QStringLiteral("discoverButton"));
     actionRow->addWidget(scanButton_);
+
+    // Keep the primary workflow visually calm. Less-frequent maintenance
+    // actions remain available from one menu instead of crowding the toolbar.
+    renameButton->hide();
+    reachabilityButton_->hide();
+    subnetScanButton_->hide();
+    subnetRecoveryButton_->hide();
+    auto *moreActionsButton = actionButton(tr("More actions  ▾"), toolbar);
+    moreActionsButton->setObjectName(QStringLiteral("moreActionsButton"));
+    auto *moreActionsMenu = new QMenu(moreActionsButton);
+    auto addMoreAction = [moreActionsMenu](const QString &label, QPushButton *source) {
+        QAction *action = moreActionsMenu->addAction(label);
+        QObject::connect(action, &QAction::triggered, source, &QPushButton::click);
+    };
+    addMoreAction(tr("Rename selected device"), renameButton);
+    moreActionsMenu->addSeparator();
+    addMoreAction(tr("Check reachability"), reachabilityButton_);
+    addMoreAction(tr("Scan selected subnet"), subnetScanButton_);
+    addMoreAction(tr("Recover different subnet"), subnetRecoveryButton_);
+    moreActionsButton->setMenu(moreActionsMenu);
+    actionRow->addWidget(moreActionsButton);
     tools->addLayout(actionRow);
     scanProgressLabel_ = mutedLabel(tr("Ready to scan — discovered devices will appear as soon as they respond."), toolbar);
     scanProgressLabel_->setObjectName(QStringLiteral("scanProgressLabel"));
