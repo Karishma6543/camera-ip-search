@@ -60,7 +60,17 @@ QVector<IpAssignmentPreflightResult> IpAssignmentPreflight::evaluate(
             result.state = IpAssignmentPreflightState::ProbeUnavailable;
             result.message = QStringLiteral("No live address-conflict probe is configured; assignment is blocked.");
         } else {
-            const IpAddressProbeResult probeResult = probe(result.proposedAddress);
+            IpAddressProbeResult probeResult;
+            try {
+                probeResult = probe(result.proposedAddress);
+            } catch (...) {
+                // Native process, OS API and callback failures are not evidence
+                // that an address is free. Keep the operation fail-closed.
+                result.state = IpAssignmentPreflightState::ProbeUnavailable;
+                result.message = QStringLiteral("The address-conflict probe failed unexpectedly; assignment is blocked.");
+                results.push_back(result);
+                continue;
+            }
             if (probeResult.state == IpAddressProbeState::Conflict) {
                 result.state = IpAssignmentPreflightState::AddressConflict;
                 result.message = probeResult.evidence.trimmed().isEmpty()
