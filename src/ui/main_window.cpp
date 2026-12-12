@@ -1302,8 +1302,16 @@ void MainWindow::buildUi()
             return;
         }
 
+        // A fresh live scan must not inherit stale search/filter state from
+        // the previous session. Otherwise the discovery counter can increase
+        // while every newly inserted row remains hidden by an old filter.
+        if (searchEdit_) searchEdit_->clear();
+        if (deviceTypeFilter_) deviceTypeFilter_->setCurrentIndex(0);
+        if (manufacturerFilter_) manufacturerFilter_->setCurrentIndex(0);
+        if (statusFilter_) statusFilter_->setCurrentIndex(0);
         deviceTable_->setRowCount(0);
         updateDeviceSummary();
+        applyFilters();
         scanButton_->setText(tr("Stop scan"));
         subnetScanButton_->setEnabled(false);
         if (operationProgress_) {
