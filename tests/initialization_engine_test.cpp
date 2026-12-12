@@ -13,6 +13,7 @@ private slots:
     void unknownDeviceRemainsDiscoverableButUnsupported();
     void onvifDeviceIsNeverClaimedActivated();
     void activationRequiresStableIdentityAndAuthorizedAdapter();
+    void knownVendorsAreNotMisrepresentedAsActivatedWithoutVendorAdapters();
 };
 void InitializationEngineTest::unknownDeviceRemainsDiscoverableButUnsupported() {
     AdapterRegistry registry; InitializationAdapterRegistry activationRegistry; InitializationEngine engine(registry, activationRegistry); DeviceRecord device;
@@ -57,6 +58,33 @@ void InitializationEngineTest::activationRequiresStableIdentityAndAuthorizedAdap
     device.macAddress = QStringLiteral("00:11:22:33:44:55");
     const auto withoutAdapter = engine.initialize(device, credentials, context);
     QCOMPARE(withoutAdapter.outcome, ActivationOutcome::Unsupported);
+}
+
+
+void InitializationEngineTest::knownVendorsAreNotMisrepresentedAsActivatedWithoutVendorAdapters() {
+    const QStringList vendors{QStringLiteral("CP PLUS"), QStringLiteral("Prama"), QStringLiteral("Hikvision")};
+    for (const QString &vendor : vendors) {
+        AdapterRegistry registry;
+        InitializationAdapterRegistry activationRegistry;
+        InitializationEngine engine(registry, activationRegistry);
+        DeviceRecord device;
+        device.ipAddress = QStringLiteral("192.0.2.30");
+        device.manufacturer = vendor;
+        device.model = QStringLiteral("Test model");
+        device.macAddress = QStringLiteral("00:11:22:33:44:55");
+        const auto assessment = engine.assess(device);
+        QCOMPARE(assessment.vendor, vendor);
+        QVERIFY(!assessment.activationVerified);
+        QVERIFY(assessment.activationAdapterId.isEmpty());
+        QVERIFY(assessment.unavailableOperations.contains(QStringLiteral("First-time activation")));
+        QVERIFY(assessment.unavailableOperations.contains(QStringLiteral("Initial password creation")));
+        InitializationCredentials credentials;
+        InitializationContext context;
+        context.deadline = QDeadlineTimer(QDeadlineTimer::Forever);
+        const auto result = engine.initialize(device, credentials, context);
+        QCOMPARE(result.outcome, ActivationOutcome::Unsupported);
+        QVERIFY(!result.isVerifiedSuccess());
+    }
 }
 
 QTEST_APPLESS_MAIN(InitializationEngineTest)
