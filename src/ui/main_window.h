@@ -33,6 +33,9 @@ private:
     QWidget *makeInfoTab(QWidget *parent);
     QWidget *makeMaintenanceTab(QWidget *parent);
     QWidget *makeHistoryTab(QWidget *parent);
+    void loadSavedInventory();
+    void saveInventoryRecord(const DeviceRecord &device);
+    void persistOperationHistory();
     void recordOperation(const QString &operation, const QString &target, const QString &outcome, const QString &details);
     void refreshOperationHistory();
     void exportDiagnosticBundle();
@@ -51,6 +54,8 @@ private:
     SubnetScanner *subnetScanner_{nullptr};
     QTableWidget *deviceTable_{nullptr};
     QTableWidget *historyTable_{nullptr};
+    QTableWidget *savedInventoryTable_{nullptr};
+    QVector<DeviceRecord> savedInventory_;
     QLabel *statusLabel_{nullptr};
     QProgressBar *operationProgress_{nullptr};
     QLabel *summaryLabel_{nullptr};
