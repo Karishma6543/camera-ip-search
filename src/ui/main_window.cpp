@@ -1078,15 +1078,21 @@ void MainWindow::buildUi()
         for (int row = 0; row < deviceTable_->rowCount(); ++row) {
             const auto *check = deviceTable_->item(row, 0);
             if (!check || check->checkState() != Qt::Checked) continue;
+            const auto *ipItem = deviceTable_->item(row, 1);
+            if (!ipItem) continue;
             DeviceRecord device;
-            device.ipAddress = deviceTable_->item(row, 1) ? deviceTable_->item(row, 1)->text() : QString();
+            device.ipAddress = ipItem->text();
+            device.interfaceName = ipItem->data(Qt::UserRole + 1).toString();
             if (!device.ipAddress.isEmpty()) devices.append(device);
         }
         if (devices.isEmpty()) {
             const auto selected = deviceTable_->selectionModel()->selectedRows();
             for (const QModelIndex &index : selected) {
+                const auto *ipItem = deviceTable_->item(index.row(), 1);
+                if (!ipItem) continue;
                 DeviceRecord device;
-                device.ipAddress = deviceTable_->item(index.row(), 1) ? deviceTable_->item(index.row(), 1)->text() : QString();
+                device.ipAddress = ipItem->text();
+                device.interfaceName = ipItem->data(Qt::UserRole + 1).toString();
                 if (!device.ipAddress.isEmpty()) devices.append(device);
             }
         }
