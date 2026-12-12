@@ -153,14 +153,11 @@ QString systemRouteDiagnostics(const QNetworkInterface &interface)
             reinterpret_cast<PIP_ADAPTER_ADDRESSES>(storage.data()), &size);
     }
     if (status == NO_ERROR) {
+        bool matchedAdapter = false;
         for (auto *adapter = reinterpret_cast<PIP_ADAPTER_ADDRESSES>(storage.data());
              adapter; adapter = adapter->Next) {
             if (adapter->IfIndex != static_cast<ULONG>(interface.index())) continue;
-            auto appendAddress = [&details](const QString &label, PIP_ADAPTER_UNICAST_ADDRESS address) {
-                Q_UNUSED(address);
-                Q_UNUSED(label);
-            };
-            Q_UNUSED(appendAddress);
+            matchedAdapter = true;
             auto addressText = [](PIP_ADAPTER_DNS_SERVER_ADDRESS address) {
                 QStringList values;
                 for (auto *item = address; item; item = item->Next) {
@@ -196,8 +193,11 @@ QString systemRouteDiagnostics(const QNetworkInterface &interface)
                 ? QObject::tr("Enabled") : QObject::tr("Disabled"));
             return details.join(QLatin1Char('\n'));
         }
+        if (!matchedAdapter)
+            details << QObject::tr("Gateway / DHCP / DNS: no matching Windows adapter record was returned.");
+    } else {
+        details << QObject::tr("Gateway / DHCP / DNS: Windows adapter details unavailable (error %1).").arg(status);
     }
-    details << QObject::tr("Gateway / DHCP / DNS: Windows adapter details unavailable (error %1).").arg(status);
 #elif defined(Q_OS_LINUX)
     QFile routeFile(QStringLiteral("/proc/net/route"));
     if (routeFile.open(QIODevice::ReadOnly | QIODevice::Text)) {
