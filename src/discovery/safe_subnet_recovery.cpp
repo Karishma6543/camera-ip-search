@@ -28,9 +28,18 @@ SafeSubnetRecovery::Plan SafeSubnetRecovery::buildPlan(const QString &cameraAddr
   QStringLiteral("Manually set only the selected adapter to %1/%2; do not configure a gateway or DNS unless required.").arg(p.temporaryHostAddress).arg(prefix),
   QStringLiteral("Connect to the camera network, rediscover and verify MAC/serial identity before any write."),
   QStringLiteral("Never assign the camera address to the host; this is a temporary host address only.")};
+ const QString mode = host.configurationMode.trimmed().toLower();
+ QString restorationModeStep;
+ if (mode == QStringLiteral("dhcp")) {
+  restorationModeStep = QStringLiteral("Re-enable DHCP and renew the lease.");
+ } else if (mode == QStringLiteral("static")) {
+  restorationModeStep = QStringLiteral("Restore the recorded static address, prefix, gateway and DNS.");
+ } else {
+  restorationModeStep = QStringLiteral("The original configuration mode is unknown; do not assume DHCP or static. Check the adapter's original settings and restore the exact recorded mode and values manually.");
+ }
  p.restorationSteps={
   QStringLiteral("Restore the exact original host configuration recorded above."),
-  host.configurationMode.toLower()==QStringLiteral("dhcp")?QStringLiteral("Re-enable DHCP and renew the lease."):QStringLiteral("Restore the recorded static address, prefix, gateway and DNS."),
+  restorationModeStep,
   QStringLiteral("Verify the original gateway, routes and connectivity before closing recovery.")};
  return p;
 }
