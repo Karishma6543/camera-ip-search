@@ -102,7 +102,7 @@ private:
     QPushButton *refreshDeviceButton_{nullptr};
     QTimer *interfaceRefreshTimer_{nullptr};
     QTimer *liveExpiryTimer_{nullptr};
-    QString interfaceInventoryFingerprint_;
+    QString interfaceInventoryFingerprint_;\n    QString lastScanScopeSummary_;
     DeviceRecord pendingCameraVerification_;
     bool pendingCameraVerificationActive_{false};
     bool pendingCameraIdentityMatched_{false};
