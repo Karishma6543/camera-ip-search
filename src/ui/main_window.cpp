@@ -25,6 +25,7 @@
 #include "discovery/subnet_scanner.h"
 #include "discovery/reachability_checker.h"
 #include "discovery/ip_conflict_probe.h"
+#include "discovery/safe_subnet_recovery.h"
 #include "adapters/network_config_validator.h"
 
 #include <QAbstractItemView>
@@ -74,9 +75,6 @@
 #include <QDateTime>
 #include <QSysInfo>
 #include <QSaveFile>
-#include <QJsonArray>
-#include <QJsonDocument>
-#include <QJsonObject>
 #include <QProcess>
 #include <QRegularExpression>
 #include <QSet>
@@ -346,86 +344,6 @@ QString reservedIpv4Reason(const QString &candidate, const QTableWidget *table,
     }
     return {};
 }
-
-QString localStorePath(const QString &name)
-{
-    const QString directory = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
-    if (directory.isEmpty() || !QDir().mkpath(directory)) return {};
-    return directory + QLatin1Char('/') + name;
-}
-QJsonArray readLocalArray(const QString &name)
-{
-    const QString path = localStorePath(name);
-    if (path.isEmpty()) return {};
-    QFile file(path);
-    if (!file.open(QIODevice::ReadOnly)) return {};
-    QJsonParseError error;
-    const QJsonDocument document = QJsonDocument::fromJson(file.readAll(), &error);
-    return error.error == QJsonParseError::NoError && document.isArray() ? document.array() : QJsonArray{};
-}
-bool writeLocalArray(const QString &name, const QJsonArray &array)
-{
-    const QString path = localStorePath(name);
-    if (path.isEmpty()) return false;
-    QSaveFile file(path);
-    if (!file.open(QIODevice::WriteOnly)) return false;
-    if (file.write(QJsonDocument(array).toJson(QJsonDocument::Compact)) < 0) return false;
-    return file.commit();
-}
-QString safePersistedUrl(const QString &value)
-{
-    QUrl url(value);
-    if (!url.isValid() || url.scheme().isEmpty()) return {};
-    url.setUserInfo(QString());
-    return url.toString(QUrl::FullyEncoded);
-}
-
-QJsonObject deviceToJson(const DeviceRecord &d)
-{
-    QJsonObject o;
-    o.insert("id",d.id); o.insert("userLabel",d.userLabel); o.insert("ipAddress",d.ipAddress);
-    o.insert("macAddress",d.macAddress); o.insert("manufacturer",d.manufacturer); o.insert("model",d.model);
-    o.insert("firmwareVersion",d.firmwareVersion); o.insert("hardwareId",d.hardwareId);
-    o.insert("serialNumber",d.serialNumber); o.insert("deviceServiceUrl",safePersistedUrl(d.deviceServiceUrl));
-    o.insert("networkSummary",d.networkSummary); o.insert("ipv4Address",d.ipv4Address);
-    o.insert("ipv4SubnetMask",d.ipv4SubnetMask); o.insert("ipv4Gateway",d.ipv4Gateway);
-    o.insert("ipv4DnsServer",d.ipv4DnsServer); o.insert("ipv4DhcpEnabled",d.ipv4DhcpEnabled);
-    o.insert("ipv4ConfigurationKnown",d.ipv4ConfigurationKnown); o.insert("activationState",d.activationState);
-    o.insert("capabilities",QJsonArray::fromStringList(d.capabilities));
-    o.insert("discoverySources",QJsonArray::fromStringList(d.discoverySources));
-    o.insert("interfaceName",d.interfaceName); o.insert("onvifEndpoint",safePersistedUrl(d.onvifEndpoint));
-    o.insert("openPorts",QJsonArray::fromStringList(d.openPorts)); o.insert("isCandidate",d.isCandidate);
-    o.insert("reachabilityStatus",QStringLiteral("Not checked")); o.insert("reachabilityCheckedAt",QString());
-    o.insert("lastSuccessfulResponseAt",d.lastSuccessfulResponseAt); o.insert("lastSeenAt",d.lastSeenAt);
-    return o; // Session-scoped networkInterfaceToken is intentionally excluded.
-}
-DeviceRecord deviceFromJson(const QJsonObject &o)
-{
-    DeviceRecord d;
-    d.id=o.value("id").toString(); d.userLabel=o.value("userLabel").toString(); d.ipAddress=o.value("ipAddress").toString();
-    d.macAddress=o.value("macAddress").toString(); d.manufacturer=o.value("manufacturer").toString(); d.model=o.value("model").toString();
-    d.firmwareVersion=o.value("firmwareVersion").toString(); d.hardwareId=o.value("hardwareId").toString();
-    d.serialNumber=o.value("serialNumber").toString(); d.deviceServiceUrl=o.value("deviceServiceUrl").toString();
-    d.networkSummary=o.value("networkSummary").toString(); d.ipv4Address=o.value("ipv4Address").toString();
-    d.ipv4SubnetMask=o.value("ipv4SubnetMask").toString(); d.ipv4Gateway=o.value("ipv4Gateway").toString();
-    d.ipv4DnsServer=o.value("ipv4DnsServer").toString(); d.ipv4DhcpEnabled=o.value("ipv4DhcpEnabled").toBool();
-    d.ipv4ConfigurationKnown=o.value("ipv4ConfigurationKnown").toBool(); d.activationState=o.value("activationState").toString("Unknown");
-    for(const auto &v:o.value("capabilities").toArray()) if(v.isString()) d.capabilities<<v.toString();
-    for(const auto &v:o.value("discoverySources").toArray()) if(v.isString()) d.discoverySources<<v.toString();
-    d.interfaceName=o.value("interfaceName").toString(); d.onvifEndpoint=o.value("onvifEndpoint").toString();
-    for(const auto &v:o.value("openPorts").toArray()) if(v.isString()) d.openPorts<<v.toString();
-    d.isCandidate=false; d.reachabilityStatus=QStringLiteral("Not checked");
-    d.lastSuccessfulResponseAt=o.value("lastSuccessfulResponseAt").toString(); d.lastSeenAt=o.value("lastSeenAt").toString();
-    return d;
-}
-QString inventoryIdentity(const DeviceRecord &d)
-{
-    if(!d.macAddress.trimmed().isEmpty()) return "mac:"+d.macAddress.trimmed().toUpper();
-    if(!d.serialNumber.trimmed().isEmpty()&&!d.manufacturer.trimmed().isEmpty())
-        return "serial:"+d.manufacturer.trimmed().toLower()+":"+d.serialNumber.trimmed().toLower();
-    if(!d.onvifEndpoint.trimmed().isEmpty()) return "endpoint:"+d.onvifEndpoint.trimmed().toLower();
-    return "id:"+(d.id.isEmpty()?d.ipAddress:d.id);
-}
 }
 
 MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
@@ -435,7 +353,6 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
     subnetScanner_ = new SubnetScanner(this);
     reachabilityChecker_ = new ReachabilityChecker(this);
     buildUi();
-    loadSavedInventory();
     refreshOperationHistory();
     populateInterfaces();
     updateLocalNetworkSummary();
@@ -938,6 +855,10 @@ void MainWindow::buildUi()
     subnetScanButton_->setToolTip(tr("Find unverified hosts on the selected interface subnet; candidates are not confirmed cameras."));
     subnetScanButton_->setObjectName(QStringLiteral("subnetScanButton"));
     actionRow->addWidget(subnetScanButton_);
+    subnetRecoveryButton_ = actionButton(tr("Recover different subnet"), toolbar);
+    subnetRecoveryButton_->setObjectName(QStringLiteral("subnetRecoveryButton"));
+    subnetRecoveryButton_->setToolTip(tr("Build a safe temporary-IP plan and preserve the original adapter settings for manual restoration. No host network settings are changed."));
+    actionRow->addWidget(subnetRecoveryButton_);
     scanButton_ = actionButton(tr("Discover cameras"), toolbar, true);
     scanButton_->setToolTip(tr("Run ONVIF, SSDP and Oxita discovery plus a TCP scan of up to 4,096 addresses per eligible IPv4 subnet; larger networks use a bounded 4,096-address window."));
     scanButton_->setObjectName(QStringLiteral("discoverButton"));
@@ -1083,21 +1004,6 @@ void MainWindow::buildUi()
     liveLayout->addWidget(inventoryEmptyState_);
     liveLayout->addWidget(deviceTable_, 1);
     resultTabs->addTab(livePage, tr("Live Scan Results"));
-    auto *savedPage = new QWidget(resultTabs);
-    auto *savedLayout = new QVBoxLayout(savedPage);
-    savedLayout->setContentsMargins(0, 6, 0, 0);
-    savedLayout->addWidget(mutedLabel(tr("Saved local inventory is retained across restarts. Saved entries are not live reachability results."), savedPage));
-    savedInventoryTable_ = new QTableWidget(0, 7, savedPage);
-    savedInventoryTable_->setObjectName(QStringLiteral("savedInventoryTable"));
-    savedInventoryTable_->setHorizontalHeaderLabels({tr("IP ADDRESS"),tr("DEVICE NAME"),tr("MANUFACTURER"),tr("MODEL"),tr("MAC ADDRESS"),tr("SERIAL"),tr("LAST SEEN (UTC)")});
-    savedInventoryTable_->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
-    savedInventoryTable_->horizontalHeader()->setStretchLastSection(true);
-    savedInventoryTable_->verticalHeader()->setVisible(false);
-    savedInventoryTable_->setEditTriggers(QAbstractItemView::NoEditTriggers);
-    savedInventoryTable_->setSelectionBehavior(QAbstractItemView::SelectRows);
-    savedInventoryTable_->setAlternatingRowColors(true);
-    savedLayout->addWidget(savedInventoryTable_, 1);
-    resultTabs->addTab(savedPage, tr("Saved Inventory"));
 
     leftLayout->addWidget(resultTabs, 1);
 
@@ -1283,6 +1189,7 @@ void MainWindow::buildUi()
         refreshOperationHistory();
         updateStatus(tr("Reachability check cancelled after %1 device(s).").arg(checked));
     });
+    connect(subnetRecoveryButton_, &QPushButton::clicked, this, &MainWindow::planDifferentSubnetRecovery);
     connect(scanButton_, &QPushButton::clicked, this, [this] {
         if (discovery_->isRunning() || subnetScanner_->isRunning()) {
             // The primary action controls the complete discovery session, including
@@ -2302,44 +2209,11 @@ void MainWindow::recordOperation(const QString &operation, const QString &target
     }
     while (historyTable_->rowCount() > 250)
         historyTable_->removeRow(historyTable_->rowCount() - 1);
-    persistOperationHistory();
 }
 
 void MainWindow::refreshOperationHistory()
 {
-    if (!historyTable_) return;
-    historyTable_->setRowCount(0);
-    for (const auto &value : readLocalArray(QStringLiteral("operation-history.json"))) {
-        if (!value.isArray()) continue;
-        const QJsonArray fields=value.toArray(); if(fields.size()!=5) continue;
-        const int row=historyTable_->rowCount(); historyTable_->insertRow(row);
-        for(int column=0;column<5;++column){auto *item=new QTableWidgetItem(fields.at(column).toString());item->setToolTip(item->text());historyTable_->setItem(row,column,item);}
-    }
-}
-void MainWindow::persistOperationHistory()
-{
-    if(!historyTable_) return;
-    QJsonArray entries;
-    for(int row=0;row<historyTable_->rowCount()&&row<250;++row){QJsonArray fields;for(int column=0;column<5;++column)fields.append(historyTable_->item(row,column)?historyTable_->item(row,column)->text():QString());entries.append(fields);}
-    if(!writeLocalArray(QStringLiteral("operation-history.json"),entries)) qWarning()<<"Could not persist local operation history";
-}
-void MainWindow::loadSavedInventory()
-{
-    if(!savedInventoryTable_) return;
-    savedInventory_.clear(); savedInventoryTable_->setRowCount(0);
-    for(const auto &value:readLocalArray(QStringLiteral("saved-inventory.json"))){if(!value.isObject())continue;const DeviceRecord d=deviceFromJson(value.toObject());if(d.ipAddress.isEmpty())continue;savedInventory_.push_back(d);const int row=savedInventoryTable_->rowCount();savedInventoryTable_->insertRow(row);const QStringList cells{d.ipAddress,d.userLabel,d.manufacturer,d.model,d.macAddress,d.serialNumber,d.lastSeenAt};for(int col=0;col<cells.size();++col)savedInventoryTable_->setItem(row,col,new QTableWidgetItem(cells.at(col)));}
-}
-void MainWindow::saveInventoryRecord(const DeviceRecord &device)
-{
-    if(device.ipAddress.trimmed().isEmpty() || device.isCandidate ||
-       device.discoverySources.contains(QStringLiteral("Manual"))) return;
-    const QString key=inventoryIdentity(device);int match=-1;
-    for(int i=0;i<savedInventory_.size();++i)if(inventoryIdentity(savedInventory_.at(i))==key){match=i;break;}
-    DeviceRecord safe=device;safe.networkInterfaceToken.clear();safe.reachabilityStatus=QStringLiteral("Not checked");safe.reachabilityCheckedAt.clear();
-    if(match>=0)savedInventory_[match]=safe;else savedInventory_.push_back(safe);
-    QJsonArray entries;for(const auto &item:savedInventory_)entries.append(deviceToJson(item));
-    if(!writeLocalArray(QStringLiteral("saved-inventory.json"),entries))qWarning()<<"Could not persist saved camera inventory";
-    if(savedInventoryTable_){const int row=match>=0?match:savedInventoryTable_->rowCount();if(match<0)savedInventoryTable_->insertRow(row);const QStringList cells{safe.ipAddress,safe.userLabel,safe.manufacturer,safe.model,safe.macAddress,safe.serialNumber,safe.lastSeenAt};for(int col=0;col<cells.size();++col)savedInventoryTable_->setItem(row,col,new QTableWidgetItem(cells.at(col)));}
+    // Operation history is displayed from the current process memory only.
 }
 
 void MainWindow::exportDiagnosticBundle()
@@ -3003,7 +2877,6 @@ void MainWindow::upsertDevice(DeviceRecord device)
         updateDeviceDetailsProfile(row);
         updateSelectedDevicePanel();
     }
-    saveInventoryRecord(device);
 }
 
 
@@ -3013,6 +2886,70 @@ void MainWindow::upsertDevice(DeviceRecord device)
 
 
 
+
+void MainWindow::planDifferentSubnetRecovery()
+{
+    const QString selectedName = interfaceSelector_ ? interfaceSelector_->currentData().toString() : QString();
+    QNetworkInterface selectedInterface;
+    for (const QNetworkInterface &candidate : QNetworkInterface::allInterfaces()) {
+        if ((!selectedName.isEmpty() && candidate.name() == selectedName) ||
+            (selectedName.isEmpty() && interfaceSelector_ &&
+             candidate.humanReadableName() == interfaceSelector_->currentText())) {
+            selectedInterface = candidate;
+            break;
+        }
+    }
+    if (!selectedInterface.isValid()) {
+        QMessageBox::warning(this, tr("Select camera network"),
+            tr("Select the Ethernet or Wi-Fi adapter connected to the camera network first."));
+        return;
+    }
+    QNetworkAddressEntry hostEntry;
+    bool foundAddress = false;
+    for (const QNetworkAddressEntry &entry : selectedInterface.addressEntries()) {
+        if (entry.ip().protocol() == QAbstractSocket::IPv4Protocol &&
+            entry.prefixLength() >= 1 && entry.prefixLength() <= 30) {
+            hostEntry = entry;
+            foundAddress = true;
+            break;
+        }
+    }
+    if (!foundAddress) {
+        QMessageBox::warning(this, tr("Host prefix unavailable"),
+            tr("The selected adapter has no verified IPv4 address/prefix. Recovery planning is blocked rather than guessing."));
+        return;
+    }
+    bool ok = false;
+    const QString cameraAddress = QInputDialog::getText(this, tr("Different-subnet recovery"),
+        tr("Camera IPv4 address:"), QLineEdit::Normal, QString(), &ok).trimmed();
+    if (!ok || cameraAddress.isEmpty()) return;
+    const int cameraPrefix = QInputDialog::getInt(this, tr("Camera subnet"),
+        tr("Camera IPv4 prefix length (1–30):"), 24, 1, 30, 1, &ok);
+    if (!ok) return;
+    const QString gateway = QInputDialog::getText(this, tr("Original adapter settings"),
+        tr("Current default gateway (leave blank if unknown):"), QLineEdit::Normal, QString(), &ok).trimmed();
+    if (!ok) return;
+    const QStringList modes{tr("DHCP"), tr("Static"), tr("Unknown")};
+    const QString mode = QInputDialog::getItem(this, tr("Original adapter settings"),
+        tr("Current host configuration mode:"), modes, 2, false, &ok);
+    if (!ok) return;
+
+    const auto plan = SafeSubnetRecovery::buildPlan(cameraAddress, cameraPrefix,
+        {hostEntry.ip().toString(), hostEntry.prefixLength(), gateway, mode},
+        gateway.isEmpty() ? QSet<QString>{} : QSet<QString>{gateway});
+    QStringList report{plan.diagnostic};
+    if (!plan.temporaryHostAddress.isEmpty())
+        report << tr("Suggested temporary host address: %1/%2")
+            .arg(plan.temporaryHostAddress).arg(plan.temporaryHostPrefixLength);
+    if (!plan.manualSteps.isEmpty())
+        report << tr("\nMANUAL STEPS\n%1").arg(plan.manualSteps.join(QStringLiteral("\n")));
+    if (!plan.restorationSteps.isEmpty())
+        report << tr("\nRESTORATION STEPS\n%1").arg(plan.restorationSteps.join(QStringLiteral("\n")));
+    report << tr("\nNo OS network settings are changed by this workflow. A suggested address is not proof of vacancy; verify it independently before applying it.");
+    recordOperation(tr("Different-subnet recovery plan"), cameraAddress,
+        QString::number(static_cast<int>(plan.state)), report.join(QLatin1Char('\n')));
+    QMessageBox::information(this, tr("Recovery plan · manual only"), report.join(QLatin1Char('\n')));
+}
 
 void MainWindow::addManualDevice()
 {
