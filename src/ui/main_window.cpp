@@ -1,3 +1,12 @@
+#ifdef Q_OS_WIN
+// Include Winsock before any Qt/Windows headers to avoid legacy winsock.h conflicts.
+#include <winsock2.h>
+#include <ws2tcpip.h>
+#include <windows.h>
+#include <iphlpapi.h>
+#elif defined(Q_OS_LINUX)
+#include <QTextStream>
+#endif
 #include "main_window.h"
 #include "camera_browser_dialog.h"
 #include "core/diagnostic_log.h"
@@ -73,15 +82,6 @@
 #include <QThread>
 #include <QMetaObject>
 #include <QPointer>
-#ifdef Q_OS_WIN
-// Include Winsock before any Qt/Windows headers to avoid legacy winsock.h conflicts.
-#include <winsock2.h>
-#include <ws2tcpip.h>
-#include <windows.h>
-#include <iphlpapi.h>
-#elif defined(Q_OS_LINUX)
-#include <QTextStream>
-#endif
 #include "oxita_theme.h"
 
 namespace {
