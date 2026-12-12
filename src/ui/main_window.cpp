@@ -248,7 +248,7 @@ QString systemRouteDiagnostics(const QNetworkInterface &interface)
         routeProcess.exitCode() == 0) {
         const QString output = QString::fromLocal8Bit(routeProcess.readAllStandardOutput());
         const QRegularExpression gatewayExpression(
-            QStringLiteral(R"(\\bgateway:\\s*((?:[0-9]{1,3}\\.){3}[0-9]{1,3}))"),
+            QStringLiteral(R"((?:[0-9]{1,3}.){3}[0-9]{1,3})"));
             QRegularExpression::CaseInsensitiveOption);
         const auto match = gatewayExpression.match(output);
         QHostAddress gateway;
@@ -271,7 +271,7 @@ QString systemRouteDiagnostics(const QNetworkInterface &interface)
     if (leaseAvailable) {
         details << QObject::tr("DHCP client: Enabled (DHCP lease packet available).");
         const QRegularExpression serverExpression(
-            QStringLiteral(R"(server_identifier\\s*\\(ip\\)\\s*:\\s*((?:[0-9]{1,3}\\.){3}[0-9]{1,3}))"),
+            QStringLiteral(R"((?:[0-9]{1,3}.){3}[0-9]{1,3})"));
             QRegularExpression::CaseInsensitiveOption);
         const auto serverMatch = serverExpression.match(leaseOutput);
         QHostAddress server;
@@ -294,7 +294,7 @@ QString systemRouteDiagnostics(const QNetworkInterface &interface)
         dnsProcess.exitCode() == 0) {
         const QString output = QString::fromLocal8Bit(dnsProcess.readAllStandardOutput());
         const QRegularExpression ipv4Expression(
-            QStringLiteral(R"((?:[0-9]{1,3}\\.){3}[0-9]{1,3})"));
+            QStringLiteral(R"((?:[0-9]{1,3}.){3}[0-9]{1,3})"));
         auto matches = ipv4Expression.globalMatch(output);
         while (matches.hasNext()) {
             QHostAddress address;
