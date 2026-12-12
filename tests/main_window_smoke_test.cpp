@@ -277,6 +277,9 @@ void MainWindowSmokeTest::manualCandidatesAreSessionOnly()
     QCOMPARE(live->rowCount(), 1);
     QCOMPARE(live->item(0, 1)->text(), QStringLiteral("192.168.10.25"));
     QCOMPARE(live->item(0, 2)->text(), QStringLiteral("Front entrance"));
+    const auto *saved = window.findChild<QTableWidget *>(QStringLiteral("savedInventoryTable"));
+    QVERIFY(saved);
+    QCOMPARE(saved->rowCount(), 0); // Manual, unverified candidates are not persisted.
     QVERIFY(!QFileInfo::exists(appData + QStringLiteral("/inventory.sqlite")));
 }
 
