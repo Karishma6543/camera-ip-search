@@ -715,8 +715,19 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
         updateDeviceSummary();
         recordOperation(tr("Subnet scan"), interfaceSelector_ ? interfaceSelector_->currentText() : QString(), tr("Completed"), tr("%1 unverified candidate(s)").arg(count));
         refreshOperationHistory();
-        // Keep the scanner's detailed completion diagnostic visible; it includes
-        // attempted probes and source-address bind failures for zero-result scans.
+        if (count == 0 && deviceTable_ && deviceTable_->rowCount() == 0 && inventoryEmptyState_) {
+            const QString diagnostic = statusLabel_ ? statusLabel_->text() : QString();
+            inventoryEmptyState_->setText(
+                tr("No devices replied on this scan.\n"
+                   "Network scanned: %1\n%2\n\n"
+                   "Check camera power/PoE and link lights. Confirm the PC and camera are on the same subnet and VLAN. "
+                   "A camera using a factory static IP on a different subnet may not answer this subnet scan. "
+                   "Select the camera-connected Ethernet or Wi-Fi adapter and try again.")
+                    .arg(lastScanScopeSummary_.isEmpty() ? tr("No eligible IPv4 subnet") : lastScanScopeSummary_,
+                         diagnostic));
+            inventoryEmptyState_->show();
+        }
+        // The scanner status includes attempted probe counts and source-address bind failures.
     });
 }
 
