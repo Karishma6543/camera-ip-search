@@ -1459,6 +1459,9 @@ void MainWindow::buildUi()
                         .arg(hostCount));
             }
 
+            scanElapsedTimer_.start();
+            scanPhase_ = tr("Fast discovery");
+            if (scanProgressLabel_) scanProgressLabel_->setText(tr("Starting fast subnet scan…"));
             if (subnetScanner_->start(interface, entry, scanLimit)) {
                 deviceTable_->setRowCount(0);
                 updateDeviceSummary();
