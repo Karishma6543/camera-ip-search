@@ -14,7 +14,7 @@ SafeSubnetRecovery::Plan SafeSubnetRecovery::buildPlan(const QString &cameraAddr
  }
  const quint32 mask=maskFor(prefix), network=camera&mask, broadcast=network|~mask;
  if(camera==network||camera==broadcast) { p.state=State::InvalidInput; p.diagnostic=QStringLiteral("Camera address is the network or broadcast address for the supplied prefix."); return p; }
- if(host.prefixLength==prefix && (local&mask)==network) { p.state=State::AlreadyOnCameraSubnet; p.diagnostic=QStringLiteral("The host is already configured in the camera subnet. Try discovery before changing settings."); return p; }
+ if((local&mask)==network) { p.state=State::AlreadyOnCameraSubnet; p.diagnostic=QStringLiteral("The host is already configured in the camera subnet. Try discovery before changing settings."); return p; }
  QSet<quint32> reserved{camera,local};
  for(const QString &s:reservedAddresses) { quint32 v=0; if(!parseV4(s,&v)){p.state=State::InvalidInput;p.diagnostic=QStringLiteral("Reserved-address input contains an invalid IPv4 address.");return p;} reserved.insert(v); }
  quint32 candidate=network+1U; const quint32 last=broadcast-1U; int examined=0;
