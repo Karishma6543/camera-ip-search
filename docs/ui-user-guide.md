@@ -48,7 +48,7 @@ Use **Saved Inventory** for historical records and manually entered devices. Pre
 
 ## 4. Lower device workspace
 
-The top workspace navigation has three tabs: **Device Info**, **Configuration** and **Operation History**. Selecting a tab updates the right-hand inspector while keeping the camera inventory visible. Configure is further divided into **Device**, **Network** and **Storage**, so camera access/maintenance, IP provisioning and local inventory recovery do not compete in one long panel.
+The workspace navigation sits directly below the device table and has three tabs: **Device Info**, **Configuration** and **Operation History**. Selecting a tab updates the right-hand inspector while keeping the camera inventory visible. Configure is further divided into **Device**, **Network** and **Storage**, so camera access/maintenance, IP provisioning and local inventory recovery do not compete in one long panel.
 
 ### Device details
 
