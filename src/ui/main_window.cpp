@@ -96,6 +96,18 @@ QGroupBox *panel(const QString &title, QWidget *parent)
     return box;
 }
 
+QString interfaceTypeLabel(QNetworkInterface::InterfaceType type)
+{
+    switch (type) {
+    case QNetworkInterface::Loopback: return QObject::tr("Loopback");
+    case QNetworkInterface::Virtual: return QObject::tr("Virtual / possible VPN");
+    case QNetworkInterface::Ethernet: return QObject::tr("Ethernet");
+    case QNetworkInterface::Wifi: return QObject::tr("Wi-Fi");
+    case QNetworkInterface::Unknown: return QObject::tr("Unknown adapter");
+    }
+    return QObject::tr("Unknown adapter");
+}
+
 QString interfaceForConflictProbe(const QString &requestedName, const QString &targetText)
 {
     const QString requested = requestedName.trimmed();
@@ -173,7 +185,13 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
             const QDateTime lastSeen = ip
                 ? QDateTime::fromString(ip->data(Qt::UserRole + 19).toString(), Qt::ISODateWithMs)
                 : QDateTime{};
-            if (!lastSeen.isValid() || lastSeen.msecsTo(now) > 20000) {
+            // A TCP-only candidate is discovered once during a bounded sweep;
+            // allow a longer session TTL than continuously refreshed UDP observations.
+            const bool tcpCandidate = ip && ip->data(Qt::UserRole + 13).toBool();
+            const bool subnetSweepActive = subnetScanner_ && subnetScanner_->isRunning();
+            const qint64 expiryMs = tcpCandidate ? 120000 : 20000;
+            if (!lastSeen.isValid() ||
+                (lastSeen.msecsTo(now) > expiryMs && !(tcpCandidate && subnetSweepActive))) {
                 deviceTable_->removeRow(row);
                 removed = true;
             }
@@ -368,10 +386,12 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
         }
     });
     connect(discovery_, &DiscoveryService::finished, this, [this](int count) {
-        scanButton_->setText(discovery_->isRunning() ? tr("Stop discovery") : tr("Discover cameras"));
+        const bool tcpSweepRunning = subnetScanner_->isRunning();
+        scanButton_->setText(tcpSweepRunning ? tr("Stop scan")
+            : (discovery_->isRunning() ? tr("Stop discovery") : tr("Discover cameras")));
         scanButton_->setEnabled(true);
-        subnetScanButton_->setEnabled(!discovery_->isRunning());
-        if (operationProgress_) operationProgress_->hide();
+        subnetScanButton_->setEnabled(!discovery_->isRunning() && !tcpSweepRunning);
+        if (operationProgress_ && !tcpSweepRunning) operationProgress_->hide();
         updateDeviceSummary();
         recordOperation(tr("Discovery"), interfaceSelector_ ? interfaceSelector_->currentText() : QString(), tr("Completed"), tr("%1 device(s) reported").arg(count));
         refreshOperationHistory();
@@ -388,6 +408,9 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
                     ? tr("Camera identity was rediscovered. Review its reported status and network details; activation is not marked complete without explicit device evidence.")
                     : tr("The selected camera could not be matched after setup. It may have changed address, be outside this interface's subnet, or not support the active discovery protocols. Initialization remains unverified."));
             });
+        } else if (subnetScanner_->isRunning()) {
+            updateStatus(tr("Protocol discovery cycle complete — %1 device(s) reported; subnet TCP sweep is still running.")
+                             .arg(count));
         } else {
             updateStatus(tr("Discovery finished — %1 device(s) found.").arg(count));
         }
@@ -418,13 +441,14 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
     });
     connect(subnetScanner_, &SubnetScanner::finished, this, [this](int count) {
         subnetScanButton_->setText(tr("Scan selected subnet"));
-        subnetScanButton_->setEnabled(true);
+        subnetScanButton_->setEnabled(!discovery_->isRunning());
         scanButton_->setEnabled(true);
         if (operationProgress_) operationProgress_->hide();
         updateDeviceSummary();
         recordOperation(tr("Subnet scan"), interfaceSelector_ ? interfaceSelector_->currentText() : QString(), tr("Completed"), tr("%1 unverified candidate(s)").arg(count));
         refreshOperationHistory();
-        updateStatus(tr("Subnet scan finished — %1 unverified candidate(s).").arg(count));
+        // Keep the scanner's detailed completion diagnostic visible; it includes
+        // attempted probes and source-address bind failures for zero-result scans.
     });
 }
 
@@ -486,10 +510,26 @@ void MainWindow::populateInterfaces()
         }
         QString label = interface.humanReadableName().isEmpty()
             ? interface.name() : interface.humanReadableName();
+        label += tr(" · %1").arg(interfaceTypeLabel(interface.type()));
+        QStringList ipv4Summary;
+        for (const QNetworkAddressEntry &entry : interface.addressEntries()) {
+            if (entry.ip().protocol() == QAbstractSocket::IPv4Protocol &&
+                !entry.ip().isLoopback() && entry.prefixLength() >= 1) {
+                ipv4Summary << QStringLiteral("%1/%2")
+                    .arg(entry.ip().toString()).arg(entry.prefixLength());
+            }
+        }
+        if (!ipv4Summary.isEmpty())
+            label += tr(" · %1").arg(ipv4Summary.join(QStringLiteral(", ")));
         if (!isUp) label += tr(" (disabled)");
         else if (!isRunning) label += tr(" (link down)");
         else if (!hasIpv4) label += tr(" (link up — waiting for IPv4)");
         interfaceSelector_->addItem(label, interface.name());
+        interfaceSelector_->setItemData(interfaceSelector_->count() - 1,
+            tr("Adapter: %1\nInterface: %2\nIPv4: %3")
+                .arg(interfaceTypeLabel(interface.type()), interface.name(),
+                     ipv4Summary.isEmpty() ? tr("Not configured") : ipv4Summary.join(QStringLiteral(", "))),
+            Qt::ToolTipRole);
     }
     if (interfaceCount == 0)
         interfaceSelector_->addItem(tr("No network adapters available"), QString());
@@ -633,7 +673,7 @@ void MainWindow::buildUi()
     subnetScanButton_->setObjectName(QStringLiteral("subnetScanButton"));
     actionRow->addWidget(subnetScanButton_);
     scanButton_ = actionButton(tr("Discover cameras"), toolbar, true);
-    scanButton_->setToolTip(tr("Discover ONVIF and supported Oxita devices on the selected network interface."));
+    scanButton_->setToolTip(tr("Run ONVIF, SSDP and Oxita discovery plus a TCP scan of up to 4,096 addresses per eligible IPv4 subnet; larger networks use a bounded 4,096-address window."));
     scanButton_->setObjectName(QStringLiteral("discoverButton"));
     actionRow->addWidget(scanButton_);
     tools->addLayout(actionRow);
@@ -953,24 +993,60 @@ void MainWindow::buildUi()
         updateStatus(tr("Reachability check cancelled after %1 device(s).").arg(checked));
     });
     connect(scanButton_, &QPushButton::clicked, this, [this] {
-        if (subnetScanner_->isRunning()) {
-            updateStatus(tr("Wait for the subnet scan to finish or cancel it before starting discovery."));
-            return;
-        }
-        if (discovery_->isRunning()) {
+        if (discovery_->isRunning() || subnetScanner_->isRunning()) {
+            // The primary action controls the complete discovery session, including
+            // protocol probes and the bounded TCP sweep.
+            subnetScanner_->cancel();
             discovery_->cancel();
             scanButton_->setText(tr("Discover cameras"));
-        } else {
-            deviceTable_->setRowCount(0);
-            updateDeviceSummary();
-            scanButton_->setText(tr("Cancel discovery"));
-            subnetScanButton_->setEnabled(false);
-            if (operationProgress_) {
-                operationProgress_->setRange(0, 0);
-                operationProgress_->setFormat(tr("Discovering cameras…"));
-                operationProgress_->show();
+            scanButton_->setEnabled(true);
+            subnetScanButton_->setEnabled(true);
+            if (operationProgress_) operationProgress_->hide();
+            return;
+        }
+
+        deviceTable_->setRowCount(0);
+        updateDeviceSummary();
+        scanButton_->setText(tr("Stop scan"));
+        subnetScanButton_->setEnabled(false);
+        if (operationProgress_) {
+            operationProgress_->setRange(0, 0);
+            operationProgress_->setFormat(tr("Discovering devices…"));
+            operationProgress_->show();
+        }
+
+        const QString selectedName = interfaceSelector_->currentData().toString();
+        discovery_->start(selectedName, true);
+
+        QVector<SubnetScanner::InterfaceTarget> targets;
+        for (const QNetworkInterface &interface : QNetworkInterface::allInterfaces()) {
+            if (!selectedName.isEmpty() && interface.name() != selectedName) continue;
+            const auto flags = interface.flags();
+            if (!flags.testFlag(QNetworkInterface::IsUp) ||
+                !flags.testFlag(QNetworkInterface::IsRunning) ||
+                flags.testFlag(QNetworkInterface::IsLoopBack))
+                continue;
+            for (const QNetworkAddressEntry &entry : interface.addressEntries()) {
+                if (SubnetScanner::isUsableSubnet(entry))
+                    targets.append({interface, entry});
             }
-            discovery_->start(interfaceSelector_->currentData().toString(), true);
+        }
+
+        if (!targets.isEmpty()) {
+            if (!subnetScanner_->start(targets, 4096)) {
+                updateStatus(tr("Protocol discovery is active, but no eligible local IPv4 subnet could be scanned. Check adapter state and IPv4 configuration."));
+            } else {
+                updateStatus(tr("Running ONVIF / SSDP / Oxita discovery plus a bounded TCP sweep across %1 active interface subnet(s).")
+                                 .arg(targets.size()));
+            }
+        } else {
+            updateStatus(tr("Running ONVIF / SSDP / Oxita discovery. No eligible IPv4 subnet is available for the TCP sweep."));
+        }
+
+        if (!discovery_->isRunning() && !subnetScanner_->isRunning()) {
+            scanButton_->setText(tr("Discover cameras"));
+            subnetScanButton_->setEnabled(true);
+            if (operationProgress_) operationProgress_->hide();
         }
     });
     connect(subnetScanButton_, &QPushButton::clicked, this, [this] {
@@ -1000,24 +1076,10 @@ void MainWindow::buildUi()
             const quint32 network = ip & mask;
             const quint32 broadcast = network | ~mask;
             const quint32 hostCount = broadcast - network - 1U;
-            quint32 scanLimit = 256;
-            if (hostCount > 256 && hostCount <= 4096) {
-                QMessageBox scope(this);
-                scope.setIcon(QMessageBox::Information);
-                scope.setWindowTitle(tr("Choose subnet scan scope"));
-                scope.setText(tr("This subnet contains %1 usable host addresses.").arg(hostCount));
-                scope.setInformativeText(tr("A full scan checks common TCP services on every host and may take longer. You can also scan a 256-address window around this computer."));
-                auto *fullScan = scope.addButton(tr("Scan entire subnet"), QMessageBox::AcceptRole);
-                auto *boundedScan = scope.addButton(tr("Scan 256-address window"), QMessageBox::ActionRole);
-                scope.addButton(QMessageBox::Cancel);
-                scope.exec();
-                if (scope.clickedButton() == fullScan)
-                    scanLimit = 0;
-                else if (scope.clickedButton() != boundedScan)
-                    return;
-            } else if (hostCount > 4096) {
+            constexpr quint32 scanLimit = 4096;
+            if (hostCount > scanLimit) {
                 QMessageBox::warning(this, tr("Large subnet"),
-                    tr("This subnet contains %1 usable hosts. To avoid an extremely large scan, this build limits one full scan to 4096 hosts. A 256-address window will be scanned around this computer.")
+                    tr("This subnet contains %1 usable hosts. To keep the scan bounded, a 4,096-address window around this computer will be scanned. Devices outside this window may not be discovered.")
                         .arg(hostCount));
             }
 
@@ -1137,7 +1199,7 @@ void MainWindow::buildUi()
     });
     connect(help, &QPushButton::clicked, this, [this] {
         QMessageBox::information(this, tr("Oxita Camera Device Manager — Help"),
-            tr("<b>Discover cameras</b><br>Uses ONVIF WS-Discovery and the application's supported Oxita discovery broadcast. "
+            tr("<b>Discover cameras</b><br>Runs ONVIF WS-Discovery, SSDP/UPnP, the supported Oxita discovery broadcast and a TCP sweep of up to 4,096 addresses per eligible IPv4 subnet (larger networks use a 4,096-address window) for common camera, router and printer services. "
                "Discovery results are not a guarantee that every camera on the network was found.<br><br>"
                "<b>Scan selected subnet</b><br>Checks candidate addresses on the selected IPv4 interface. "
                "A TCP response is reachability evidence, not proof of ONVIF compatibility or camera identity.<br><br>"

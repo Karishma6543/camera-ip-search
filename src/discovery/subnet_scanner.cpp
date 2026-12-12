@@ -3,16 +3,17 @@
 #include <QNetworkAddressEntry>
 #include <QTimer>
 #include <algorithm>
+#include <QSet>
 
 namespace {
-constexpr int kMaxHosts = 256;
 constexpr int kConnectTimeoutMs = 450;
 // Common management, printing, file-sharing and camera services. Port 25001
 // is listed for CPUNC in the official CP PLUS Orange NVR manual. A positive TCP
 // response only creates an unverified candidate; it does not identify a vendor.
 const QVector<quint16> kCommonDevicePorts{
-    22, 23, 53, 80, 135, 139, 443, 445, 515, 554, 631, 1900,
-    2869, 3389, 5000, 5357, 7547, 8000, 8080, 8443, 8899, 9100, 25001, 34567
+    22, 23, 53, 80, 81, 135, 139, 443, 445, 515, 554, 631,
+    2869, 3389, 5000, 5001, 5357, 7547, 8000, 8001, 8080, 8081,
+    8443, 8554, 8899, 9000, 9100, 25001, 34567, 37777
 };
 }
 
@@ -23,6 +24,11 @@ SubnetScanner::SubnetScanner(QObject *parent) : QObject(parent)
 }
 
 bool SubnetScanner::isRunning() const { return running_; }
+
+QString SubnetScanner::probeIdentityKey(const QString &ipv4Address, quint16 port)
+{
+    return ipv4Address + QLatin1Char('|') + QString::number(port);
+}
 
 bool SubnetScanner::appendOpenPort(DeviceRecord &device, quint16 port)
 {
@@ -57,26 +63,12 @@ bool SubnetScanner::start(const QNetworkInterface &interface,
                           const QNetworkAddressEntry &entry,
                           quint32 maxHosts)
 {
-    const auto flags = interface.flags();
-    if (running_ || !interface.isValid() ||
-        !flags.testFlag(QNetworkInterface::IsUp) ||
-        !flags.testFlag(QNetworkInterface::IsRunning) ||
-        flags.testFlag(QNetworkInterface::IsLoopBack) ||
-        !isUsableSubnet(entry))
-        return false;
+    return start(QVector<InterfaceTarget>{{interface, entry}}, maxHosts);
+}
 
-    bool belongsToInterface = false;
-    for (const QNetworkAddressEntry &configured : interface.addressEntries()) {
-        if (configured.ip() == entry.ip() &&
-            configured.prefixLength() == entry.prefixLength()) {
-            belongsToInterface = true;
-            break;
-        }
-    }
-    if (!belongsToInterface) return false;
-
-    // Derive the mask from the validated prefix.
-    const quint32 prefixMask = 0xffffffffU << (32 - entry.prefixLength());
+bool SubnetScanner::start(const QVector<InterfaceTarget> &targets, quint32 maxHosts)
+{
+    if (running_ || targets.isEmpty()) return false;
 
     cancel();
     pending_.clear();
@@ -85,54 +77,92 @@ bool SubnetScanner::start(const QNetworkInterface &interface,
     candidates_ = 0;
     completedProbes_ = 0;
     totalProbes_ = 0;
+    noResponseProbes_ = 0;
+    sourceBindFailures_ = 0;
 
-    selectedLocalAddress_ = entry.ip();
-    const quint32 ip = entry.ip().toIPv4Address();
-    const quint32 mask = prefixMask;
-    const quint32 network = ip & mask;
-    const quint32 broadcast = network | ~mask;
-    if (broadcast <= network || (broadcast - network) <= 1U) return false;
-    if (ip <= network || ip >= broadcast) return false;
-
-    const quint32 first = network + 1;
-    const quint32 last = broadcast - 1;
-    const quint32 hostCount = last - first + 1;
     const quint32 scanLimit = maxHosts == 0 ? 4096U : qMin(maxHosts, 4096U);
-    if (maxHosts == 0 && hostCount > scanLimit) {
-        emit statusChanged(tr("Subnet contains %1 hosts. Full scans are limited to 4096 hosts; choose a smaller subnet or use the bounded scan.")
-                               .arg(hostCount));
+    QSet<QString> queued;
+    int acceptedSubnets = 0;
+
+    for (const InterfaceTarget &target : targets) {
+        const QNetworkInterface &interface = target.interface;
+        const QNetworkAddressEntry &entry = target.address;
+        const auto flags = interface.flags();
+        if (!interface.isValid() ||
+            !flags.testFlag(QNetworkInterface::IsUp) ||
+            !flags.testFlag(QNetworkInterface::IsRunning) ||
+            flags.testFlag(QNetworkInterface::IsLoopBack) ||
+            !isUsableSubnet(entry))
+            continue;
+
+        bool belongsToInterface = false;
+        for (const QNetworkAddressEntry &configured : interface.addressEntries()) {
+            if (configured.ip() == entry.ip() &&
+                configured.prefixLength() == entry.prefixLength()) {
+                belongsToInterface = true;
+                break;
+            }
+        }
+        if (!belongsToInterface) continue;
+
+        const quint32 prefixMask = 0xffffffffU << (32 - entry.prefixLength());
+        const quint32 ip = entry.ip().toIPv4Address();
+        const quint32 network = ip & prefixMask;
+        const quint32 broadcast = network | ~prefixMask;
+        if (broadcast <= network || (broadcast - network) <= 1U ||
+            ip <= network || ip >= broadcast)
+            continue;
+
+        const quint32 first = network + 1U;
+        const quint32 last = broadcast - 1U;
+        const quint32 hostCount = last - first + 1U;
+        if (maxHosts == 0 && hostCount > scanLimit) {
+            emit statusChanged(tr("Subnet %1 on %2 contains %3 hosts; full scans are limited to 4096 hosts and this subnet was skipped.")
+                                   .arg(entry.ip().toString(), interface.humanReadableName())
+                                   .arg(hostCount));
+            continue;
+        }
+
+        quint32 scanFirst = first;
+        quint32 scanLast = last;
+        if (hostCount > scanLimit) {
+            const quint32 halfWindow = scanLimit / 2U;
+            if (ip > first + halfWindow)
+                scanFirst = ip - halfWindow;
+            if (scanFirst > last - scanLimit + 1U)
+                scanFirst = last - scanLimit + 1U;
+            scanLast = scanFirst + scanLimit - 1U;
+        }
+
+        for (quint32 host = scanFirst;; ++host) {
+            if (host != ip) {
+                const QString address = QHostAddress(host).toString();
+                for (quint16 port : kCommonDevicePorts) {
+                    // A target host/port is one probe even when overlapping interface
+                    // prefixes describe the same address range. Keep the first
+                    // validated source address so the probe is not duplicated.
+                    const QString key = probeIdentityKey(address, port);
+                    if (queued.contains(key)) continue;
+                    queued.insert(key);
+                    pending_.append({address, port, entry.ip(), interface.humanReadableName()});
+                }
+            }
+            if (host == scanLast) break;
+        }
+        ++acceptedSubnets;
+        emit statusChanged(tr("Queued a bounded scan of %1 host address(es) on %2.")
+                               .arg(scanLast - scanFirst + 1U)
+                               .arg(interface.humanReadableName()));
+    }
+
+    if (pending_.isEmpty()) {
+        emit statusChanged(tr("No eligible IPv4 subnet addresses were available to scan. Check the selected adapter, IPv4 address and subnet mask."));
         return false;
     }
-    quint32 scanFirst = first;
-    quint32 scanLast = last;
-    if (hostCount > scanLimit) {
-        // Keep a bounded scan useful on larger subnets by centering its window
-        // around the selected interface's own IPv4 address.
-        const quint32 halfWindow = scanLimit / 2;
-        if (ip > first + halfWindow)
-            scanFirst = ip - halfWindow;
-        if (scanFirst > last - scanLimit + 1)
-            scanFirst = last - scanLimit + 1;
-        scanLast = scanFirst + scanLimit - 1;
-        emit statusChanged(tr("Subnet contains %1 hosts; scanning a bounded %2-address window around %3 across common device services.")
-                               .arg(hostCount).arg(scanLimit).arg(entry.ip().toString()));
-    } else {
-        emit statusChanged(tr("Scanning %1 local IPv4 host(s) across common device services on %2.")
-                               .arg(hostCount).arg(interface.humanReadableName()));
-    }
 
-    for (quint32 host = scanFirst;; ++host) {
-        if (host != ip) {
-            const QString address = QHostAddress(host).toString();
-            for (quint16 port : kCommonDevicePorts)
-                pending_.append(qMakePair(address, port));
-        }
-        // Avoid unsigned wraparound when a bounded window ends at 255.255.255.255.
-        if (host == scanLast) break;
-    }
-
-    if (pending_.isEmpty()) return false;
     totalProbes_ = pending_.size();
+    emit statusChanged(tr("Scanning %1 interface subnet(s): %2 TCP connection checks queued.")
+                           .arg(acceptedSubnets).arg(totalProbes_));
     emit progressChanged(completedProbes_, totalProbes_, candidates_);
     running_ = true;
     scheduler_.start();
@@ -164,18 +194,18 @@ void SubnetScanner::schedule()
 {
     if (!running_) return;
     while (active_.size() < maxConcurrent_ && !pending_.isEmpty()) {
-        const auto task = pending_.takeLast();
-        launchProbe(task.first, task.second);
+        const PendingProbe task = pending_.takeLast();
+        launchProbe(task);
     }
     finishIfDone();
 }
 
-void SubnetScanner::launchProbe(const QString &ip, quint16 port)
+void SubnetScanner::launchProbe(const PendingProbe &task)
 {
     auto *socket = new QTcpSocket(this);
     auto *timeout = new QTimer(this);
     timeout->setSingleShot(true);
-    active_.append({socket, timeout, ip, port});
+    active_.append({socket, timeout, task.ip, task.port, task.interfaceName});
 
     connect(socket, &QTcpSocket::connected, this, [this, socket] {
         completeProbe(socket, true);
@@ -189,11 +219,12 @@ void SubnetScanner::launchProbe(const QString &ip, quint16 port)
     timeout->start(kConnectTimeoutMs);
     // Bind the source address before connecting so the OS cannot route a
     // multi-NIC scan through a different adapter.
-    if (!socket->bind(selectedLocalAddress_)) {
+    if (!socket->bind(task.sourceAddress)) {
+        ++sourceBindFailures_;
         completeProbe(socket, false);
         return;
     }
-    socket->connectToHost(QHostAddress(ip), port);
+    socket->connectToHost(QHostAddress(task.ip), task.port);
 }
 
 void SubnetScanner::completeProbe(QTcpSocket *socket, bool connected)
@@ -204,6 +235,7 @@ void SubnetScanner::completeProbe(QTcpSocket *socket, bool connected)
 
     const QString ip = it->ip;
     const quint16 port = it->port;
+    const QString interfaceName = it->interfaceName;
     if (it->timeout) {
         it->timeout->stop();
         it->timeout->deleteLater();
@@ -214,6 +246,7 @@ void SubnetScanner::completeProbe(QTcpSocket *socket, bool connected)
     }
     active_.erase(it);
     ++completedProbes_;
+    if (!connected) ++noResponseProbes_;
     emit progressChanged(completedProbes_, totalProbes_, candidates_);
 
     if (connected) {
@@ -226,13 +259,16 @@ void SubnetScanner::completeProbe(QTcpSocket *socket, bool connected)
             candidate.model = QStringLiteral("Unverified network device");
             candidate.activationState = QStringLiteral("Unverified");
             candidate.discoverySources << QStringLiteral("Local subnet TCP scan");
+            candidate.interfaceName = interfaceName;
             appendOpenPort(candidate, port);
             candidate.isCandidate = true;
             it = discoveredCandidates_.insert(ip, candidate);
             ++candidates_;
             emit candidateFound(it.value());
-        } else if (appendOpenPort(it.value(), port)) {
-            emit candidateFound(it.value());
+        } else {
+            if (it->interfaceName.isEmpty()) it->interfaceName = interfaceName;
+            if (appendOpenPort(it.value(), port))
+                emit candidateFound(it.value());
         }
     }
 
@@ -247,7 +283,14 @@ void SubnetScanner::finishIfDone()
     if (!running_ || !pending_.isEmpty() || !active_.isEmpty()) return;
     scheduler_.stop();
     running_ = false;
-    emit statusChanged(tr("Subnet scan complete. %1 unverified candidate(s) found.")
-                           .arg(candidates_));
+    if (candidates_ == 0) {
+        emit statusChanged(tr("Subnet scan complete: no TCP service responded across %1 checks. "
+                              "%2 source-address bind failure(s) occurred. "
+                              "Closed/filtered ports do not prove a device is absent; check the selected NIC, subnet and firewall.")
+                               .arg(totalProbes_).arg(sourceBindFailures_));
+    } else {
+        emit statusChanged(tr("Subnet scan complete. %1 unverified candidate(s) found from %2 checks; %3 had no TCP response and %4 source binds failed.")
+                               .arg(candidates_).arg(totalProbes_).arg(noResponseProbes_).arg(sourceBindFailures_));
+    }
     emit finished(candidates_);
 }

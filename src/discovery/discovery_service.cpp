@@ -218,7 +218,10 @@ void DiscoveryService::sendOnvifProbe(InterfaceSocket &entry)
 {
     if (!entry.socket) return;
     entry.socket->setMulticastInterface(entry.interface);
-    entry.socket->joinMulticastGroup(kOnvifGroup, entry.interface);
+    if (!entry.socket->joinMulticastGroup(kOnvifGroup, entry.interface)) {
+        emit statusChanged(tr("ONVIF multicast receive join failed on %1: %2. TCP subnet scanning remains available.")
+                               .arg(entry.interface.humanReadableName(), entry.socket->errorString()));
+    }
 
     // Send the standards-typed probe first, then an untyped compatibility
     // probe. Some cameras omit NetworkVideoTransmitter from ProbeMatches or
