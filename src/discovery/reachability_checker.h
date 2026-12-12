@@ -3,6 +3,7 @@
 #include <QObject>
 #include <QStringList>
 #include <QTimer>
+#include <QHostAddress>
 #include <QTcpSocket>
 #include <QVector>
 
@@ -34,5 +35,6 @@ private:
     bool completed_{false};
     bool attemptInProgress_{false};
     QTcpSocket *socket_{nullptr};
+    QHostAddress sourceAddress_;
     QTimer timeout_;
 };
