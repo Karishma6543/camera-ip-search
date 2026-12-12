@@ -1,10 +1,10 @@
-#ifdef Q_OS_WIN
-// Include Winsock before any Qt/Windows headers to avoid legacy winsock.h conflicts.
+#if defined(_WIN32)
+// Use compiler platform macros here: Qt's Q_OS_WIN is not defined until Qt headers load.
 #include <winsock2.h>
 #include <ws2tcpip.h>
 #include <windows.h>
 #include <iphlpapi.h>
-#elif defined(Q_OS_LINUX)
+#elif defined(__linux__)
 #include <QTextStream>
 #endif
 #include "main_window.h"
