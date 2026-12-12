@@ -1312,12 +1312,13 @@ void MainWindow::buildUi()
             operationProgress_->show();
         }
 
-        const QString selectedName = interfaceSelector_->currentData().toString();
-        discovery_->start(selectedName, true);
+        // The primary Discover action always covers every eligible active
+        // IPv4 adapter (Ethernet, Wi-Fi and other NICs). The selector is kept
+        // for the explicit single-subnet scan action only.
+        discovery_->start(QString(), true);
 
         QVector<SubnetScanner::InterfaceTarget> targets;
         for (const QNetworkInterface &interface : QNetworkInterface::allInterfaces()) {
-            if (!selectedName.isEmpty() && interface.name() != selectedName) continue;
             const auto flags = interface.flags();
             if (!flags.testFlag(QNetworkInterface::IsUp) ||
                 !flags.testFlag(QNetworkInterface::IsRunning) ||
