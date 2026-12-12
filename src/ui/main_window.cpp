@@ -1332,6 +1332,7 @@ void MainWindow::buildUi()
         discovery_->start(QString(), true);
 
         QVector<SubnetScanner::InterfaceTarget> targets;
+        QStringList scanScopes;
         for (const QNetworkInterface &interface : QNetworkInterface::allInterfaces()) {
             const auto flags = interface.flags();
             if (!flags.testFlag(QNetworkInterface::IsUp) ||
@@ -1339,11 +1340,14 @@ void MainWindow::buildUi()
                 flags.testFlag(QNetworkInterface::IsLoopBack))
                 continue;
             for (const QNetworkAddressEntry &entry : interface.addressEntries()) {
-                if (SubnetScanner::isUsableSubnet(entry))
+                if (SubnetScanner::isUsableSubnet(entry)) {
                     targets.append({interface, entry});
+                    scanScopes << tr("%1 %2/%3").arg(interface.humanReadableName(), entry.ip().toString()).arg(entry.prefixLength());
+                }
             }
         }
 
+        lastScanScopeSummary_ = scanScopes.join(QStringLiteral("; "));
         if (!targets.isEmpty()) {
             if (!subnetScanner_->start(targets, 4096)) {
                 updateStatus(tr("Protocol discovery is active, but no eligible local IPv4 subnet could be scanned. Check adapter state and IPv4 configuration."));
