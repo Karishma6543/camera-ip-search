@@ -1566,25 +1566,22 @@ QWidget *MainWindow::makeInfoTab(QWidget *parent)
 
     auto *content = new QWidget(page);
     auto *layout = new QVBoxLayout(content);
-    layout->setContentsMargins(16, 14, 16, 14);
+    layout->setContentsMargins(14, 12, 14, 12);
     layout->setSpacing(10);
 
-    auto *heading = new QLabel(tr("Device information"), content);
+    auto *heading = new QLabel(tr("Selected device"), content);
     heading->setObjectName(QStringLiteral("sectionTitle"));
-    auto *description = mutedLabel(
-        tr("Select a device above to review its identity, discovery evidence, available services, network configuration and ONVIF-reported service categories."),
-        content);
     layout->addWidget(heading);
-    layout->addWidget(description);
 
-    auto *selectedPanel = panel(tr("Selected device"), content);
+    auto *selectedPanel = panel(tr("Overview"), content);
+    selectedPanel->setObjectName(QStringLiteral("selectedDeviceOverview"));
     auto *selectedLayout = new QVBoxLayout(selectedPanel);
-    selectedLayout->setSpacing(7);
+    selectedLayout->setSpacing(8);
     selectedDeviceSummary_ = new QLabel(tr("No device selected"), selectedPanel);
     selectedDeviceSummary_->setObjectName(QStringLiteral("sectionTitle"));
     selectedDeviceSummary_->setWordWrap(true);
     selectedNetworkSummary_ = mutedLabel(
-        tr("Select a device in the live results to inspect its network and verification state."),
+        tr("Select a device in the results table to see its IP address, identity and connection status."),
         selectedPanel);
     selectedNetworkSummary_->setObjectName(QStringLiteral("selectedDeviceDetails"));
     selectedNetworkSummary_->setWordWrap(true);
@@ -1593,47 +1590,50 @@ QWidget *MainWindow::makeInfoTab(QWidget *parent)
     selectedLayout->addWidget(selectedNetworkSummary_);
     layout->addWidget(selectedPanel);
 
-    auto *networkPanel = panel(tr("Local network"), content);
+    auto *networkPanel = panel(tr("Network adapter details"), content);
+    networkPanel->setObjectName(QStringLiteral("networkAdapterDetailsPanel"));
+    networkPanel->setCheckable(true);
+    networkPanel->setChecked(false);
     auto *networkLayout = new QVBoxLayout(networkPanel);
-    networkLayout->setSpacing(6);
-    networkLayout->addWidget(mutedLabel(
-        tr("The active interface used for discovery and subnet scanning."),
-        networkPanel));
+    auto *networkBody = new QWidget(networkPanel);
+    auto *networkBodyLayout = new QVBoxLayout(networkBody);
+    networkBodyLayout->setContentsMargins(0, 0, 0, 0);
     localNetworkSummary_ = new QLabel(
-        tr("Select an active IPv4 interface to inspect its address and link details."),
-        networkPanel);
+        tr("Select an interface to inspect its address and link details."),
+        networkBody);
     localNetworkSummary_->setWordWrap(true);
     localNetworkSummary_->setTextInteractionFlags(Qt::TextSelectableByMouse);
     localNetworkSummary_->setObjectName(QStringLiteral("localNetworkDetails"));
     localNetworkSummary_->setAccessibleName(tr("Local network interface details"));
-    networkLayout->addWidget(localNetworkSummary_);
+    networkBodyLayout->addWidget(localNetworkSummary_);
+    networkLayout->addWidget(networkBody);
+    networkBody->hide();
+    connect(networkPanel, &QGroupBox::toggled, networkBody, &QWidget::setVisible);
     layout->addWidget(networkPanel);
 
-    auto *identityPanel = new QFrame(content);
-    identityPanel->setObjectName(QStringLiteral("metricCard"));
-    auto *identityLayout = new QVBoxLayout(identityPanel);
-    identityLayout->setContentsMargins(14, 12, 14, 12);
-    identityLayout->setSpacing(8);
-    auto *identityTitle = new QLabel(tr("DEVICE PROFILE"), identityPanel);
-    identityTitle->setObjectName(QStringLiteral("eyebrow"));
+    auto *technicalPanel = panel(tr("Advanced device details"), content);
+    technicalPanel->setObjectName(QStringLiteral("technicalDetailsPanel"));
+    technicalPanel->setCheckable(true);
+    technicalPanel->setChecked(false);
+    auto *technicalLayout = new QVBoxLayout(technicalPanel);
+    auto *technicalBody = new QWidget(technicalPanel);
+    auto *technicalBodyLayout = new QVBoxLayout(technicalBody);
+    technicalBodyLayout->setContentsMargins(0, 0, 0, 0);
     deviceDetailsLabel_ = new QLabel(
-        tr("No device selected. Select a device in the live results above to inspect its reported information."),
-        identityPanel);
+        tr("Select a device to view protocol evidence, service endpoints and reported network configuration."),
+        technicalBody);
     deviceDetailsLabel_->setWordWrap(true);
     deviceDetailsLabel_->setTextFormat(Qt::RichText);
     deviceDetailsLabel_->setTextInteractionFlags(Qt::TextSelectableByMouse);
     deviceDetailsLabel_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Minimum);
-    deviceDetailsLabel_->setMinimumHeight(150);
     deviceDetailsLabel_->setObjectName(QStringLiteral("deviceDetails"));
-    deviceDetailsLabel_->setAccessibleName(tr("Selected camera full device profile"));
-    identityLayout->addWidget(identityTitle);
-    identityLayout->addWidget(deviceDetailsLabel_);
-    layout->addWidget(identityPanel);
+    deviceDetailsLabel_->setAccessibleName(tr("Advanced selected device details"));
+    technicalBodyLayout->addWidget(deviceDetailsLabel_);
+    technicalLayout->addWidget(technicalBody);
+    technicalBody->hide();
+    connect(technicalPanel, &QGroupBox::toggled, technicalBody, &QWidget::setVisible);
+    layout->addWidget(technicalPanel);
 
-    auto *note = mutedLabel(
-        tr("Information is device-reported and may be incomplete. An empty field means the camera did not provide that value during the latest query; it does not necessarily indicate a fault."),
-        content);
-    layout->addWidget(note);
     layout->addStretch();
     page->setWidget(content);
     return page;
@@ -2610,7 +2610,7 @@ void MainWindow::updateSelectedDevicePanel()
     if (row < 0) {
         selectedDeviceSummary_->setText(tr("No device selected"));
         selectedNetworkSummary_->setText(
-            tr("Select a camera in the live results to inspect its network and verification state."));
+            tr("Select a device in the results table to see its IP address, identity and connection status."));
         if (firmwareStatusSummary_)
             firmwareStatusSummary_->setText(tr("Select a camera to inspect its reported firmware version."));
         return;
@@ -2634,59 +2634,37 @@ void MainWindow::updateSelectedDevicePanel()
         : QStringList{};
     selectedDevice.isCandidate = deviceType == QStringLiteral("unknown");
     const DeviceClassifier::Result classification = DeviceClassifier::classify(selectedDevice);
+    const QString displayName = cell(2).isEmpty() ? cell(1) : cell(2);
     selectedDeviceSummary_->setText(
-        tr("%1  ·  %2 (%3)\n%4")
-            .arg(cell(2).isEmpty() ? cell(1) : cell(2),
-                 classification.displayLabel(), typeConfidence, cell(1)));
-    QStringList details;
-    details << tr("Device type: %1 (%2)").arg(classification.displayLabel(), typeConfidence);
-    details << tr("Classification evidence: %1").arg(classification.reason);
-    details << tr("Manufacturer: %1").arg(cell(3).isEmpty() ? tr("Not reported") : cell(3));
-    details << tr("Model: %1").arg(cell(4).isEmpty() ? tr("Not reported") : cell(4));
-    const QString reachability = cell(11).isEmpty() ? tr("Not checked") : cell(11);
-    details << tr("Reachability: %1").arg(reachability);
-    if (reachability.compare(QStringLiteral("Unreachable"), Qt::CaseInsensitive) == 0 ||
-        reachability.compare(QStringLiteral("Not reachable"), Qt::CaseInsensitive) == 0) {
-        details << tr("Troubleshooting: Check camera power and PoE, Ethernet link/activity, the selected PC network adapter, and whether the camera and PC are on compatible IPv4 subnets.");
-        details << tr("Next steps: Confirm the camera IP from its label or DHCP lease, check for duplicate IP addresses, temporarily test another supported service port, then run discovery and reachability again.");
-        details << tr("Diagnostic limitation: No tested TCP service answered. A firewall, disabled service, unsupported port, or network isolation can cause this result even when the camera is powered on.");
-    } else if (reachability.compare(QStringLiteral("Reachable"), Qt::CaseInsensitive) == 0) {
-        details << tr("Reachability evidence: At least one tested TCP service accepted a connection. This does not by itself verify camera login, streaming, ONVIF support or activation.");
-    } else {
-        details << tr("Next steps: Run Check reachability to test the camera's observed and common service ports.");
+        tr("%1\n%2 · %3")
+            .arg(displayName, classification.displayLabel(), typeConfidence));
+
+    const QString manufacturer = cell(3).isEmpty() ? tr("Unknown manufacturer") : cell(3);
+    const QString model = cell(4).isEmpty() ? tr("Model not reported") : cell(4);
+    const QString status = cell(11).isEmpty() ? tr("Not checked") : cell(11);
+    const QString source = cell(8).isEmpty() ? tr("Network candidate") : cell(8);
+    const QString interfaceName = ipItem
+        ? ipItem->data(Qt::UserRole + 1).toString() : QString();
+    QStringList overview{
+        tr("IP address: %1").arg(cell(1)),
+        tr("Manufacturer: %1").arg(manufacturer),
+        tr("Model: %1").arg(model),
+        tr("Status: %1").arg(status),
+        tr("Found via: %1").arg(source)
+    };
+    if (!interfaceName.isEmpty())
+        overview << tr("Network: %1").arg(interfaceName);
+    if (status.compare(QStringLiteral("Unreachable"), Qt::CaseInsensitive) == 0 ||
+        status.compare(QStringLiteral("Not reachable"), Qt::CaseInsensitive) == 0) {
+        overview << tr("Check camera power, cable/PoE, adapter selection and subnet.");
     }
-    if (ipItem) {
-        const QString lastSeen = ipItem->data(Qt::UserRole + 19).toString();
-        details << tr("Last seen (UTC): %1").arg(lastSeen.isEmpty() ? tr("Never") : lastSeen);
-    }
-    details << tr("Discovery: %1").arg(cell(8).isEmpty() ? tr("Manual / unknown") : cell(8));
-    if (ipItem) {
-        const QString interfaceToken = ipItem->data(Qt::UserRole + 7).toString();
-        details << tr("ONVIF network interface: %1")
-                       .arg(interfaceToken.isEmpty() ? tr("Not verified") : tr("Available"));
-        const QString cameraIp = ipItem->data(Qt::UserRole + 8).toString();
-        const QString mask = ipItem->data(Qt::UserRole + 9).toString();
-        const QString gateway = ipItem->data(Qt::UserRole + 10).toString();
-        const QString dns = ipItem->data(Qt::UserRole + 11).toString();
-        details << tr("IPv4: %1").arg(cameraIp.isEmpty() ? tr("Not reported") : cameraIp);
-        details << tr("Subnet: %1").arg(mask.isEmpty() ? tr("Not reported") : mask);
-        details << tr("Gateway: %1").arg(gateway.isEmpty() ? tr("Not reported") : gateway);
-        details << tr("DNS: %1").arg(dns.isEmpty() ? tr("Not reported") : dns);
-        const QString ports = ipItem->data(Qt::UserRole + 6).toString();
-        details << tr("Detected TCP ports: %1").arg(ports.isEmpty() ? tr("Not scanned") : ports);
-        const QString endpoint = ipItem->data(Qt::UserRole + 2).toString();
-        if (!endpoint.isEmpty()) details << tr("ONVIF endpoint: %1").arg(endpoint);
-        const QString service = ipItem->data(Qt::UserRole + 3).toString();
-        if (!service.isEmpty()) details << tr("Device service: %1").arg(service);
-    }
-    selectedNetworkSummary_->setText(details.join(QLatin1Char('\n')));
+    selectedNetworkSummary_->setText(overview.join(QLatin1Char('\n')));
+
     if (firmwareStatusSummary_) {
         const QString firmware = cell(6);
-        const QString model = cell(4);
         firmwareStatusSummary_->setText(
-            tr("Device: %1\nModel: %2\nReported firmware: %3\nUpdate capability: Not available in this build")
-                .arg(cell(1), model.isEmpty() ? tr("Not reported") : model,
-                     firmware.isEmpty() ? tr("Not reported") : firmware));
+            tr("Reported firmware: %1")
+                .arg(firmware.isEmpty() ? tr("Not reported") : firmware));
     }
 }
 
