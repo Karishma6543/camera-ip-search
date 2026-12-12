@@ -2323,7 +2323,9 @@ void MainWindow::loadSavedInventory()
 }
 void MainWindow::saveInventoryRecord(const DeviceRecord &device)
 {
-    if(device.ipAddress.trimmed().isEmpty())return;const QString key=inventoryIdentity(device);int match=-1;
+    if(device.ipAddress.trimmed().isEmpty() || device.isCandidate ||
+       device.discoverySources.contains(QStringLiteral("Manual"))) return;
+    const QString key=inventoryIdentity(device);int match=-1;
     for(int i=0;i<savedInventory_.size();++i)if(inventoryIdentity(savedInventory_.at(i))==key){match=i;break;}
     DeviceRecord safe=device;safe.networkInterfaceToken.clear();safe.reachabilityStatus=QStringLiteral("Not checked");safe.reachabilityCheckedAt.clear();
     if(match>=0)savedInventory_[match]=safe;else savedInventory_.push_back(safe);
