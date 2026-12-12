@@ -11,7 +11,7 @@ set(CMAKE_AUTORCC ON)
 
 include(CTest)
 
-find_package(Qt6 6.5 REQUIRED COMPONENTS Widgets Network Xml Concurrent WebEngineWidgets)
+find_package(Qt6 6.5 REQUIRED COMPONENTS Widgets Network Xml Concurrent WebEngineWidgets Multimedia MultimediaWidgets)
 if(BUILD_TESTING)
     find_package(Qt6 6.5 REQUIRED COMPONENTS Test)
 endif()
@@ -85,6 +85,8 @@ set(CAMERA_CORE_SOURCES
     src/ui/camera_browser_policy.cpp
     src/ui/camera_browser_dialog.h
     src/ui/camera_browser_dialog.cpp
+    src/ui/camera_live_view_dialog.h
+    src/ui/camera_live_view_dialog.cpp
     src/ui/main_window.h
     src/ui/main_window.cpp
     src/ui/oxita_theme.h
@@ -92,7 +94,7 @@ set(CAMERA_CORE_SOURCES
 
 add_library(camera-core STATIC ${CAMERA_CORE_SOURCES})
 target_include_directories(camera-core PUBLIC src)
-target_link_libraries(camera-core PUBLIC Qt6::Widgets Qt6::Network Qt6::Xml Qt6::Concurrent Qt6::WebEngineWidgets)
+target_link_libraries(camera-core PUBLIC Qt6::Widgets Qt6::Network Qt6::Xml Qt6::Concurrent Qt6::WebEngineWidgets Qt6::Multimedia Qt6::MultimediaWidgets)
 
 if(WIN32)
     target_link_libraries(camera-core PUBLIC iphlpapi)
