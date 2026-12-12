@@ -372,20 +372,28 @@ bool writeLocalArray(const QString &name, const QJsonArray &array)
     if (file.write(QJsonDocument(array).toJson(QJsonDocument::Compact)) < 0) return false;
     return file.commit();
 }
+QString safePersistedUrl(const QString &value)
+{
+    QUrl url(value);
+    if (!url.isValid() || url.scheme().isEmpty()) return {};
+    url.setUserInfo(QString());
+    return url.toString(QUrl::FullyEncoded);
+}
+
 QJsonObject deviceToJson(const DeviceRecord &d)
 {
     QJsonObject o;
     o.insert("id",d.id); o.insert("userLabel",d.userLabel); o.insert("ipAddress",d.ipAddress);
     o.insert("macAddress",d.macAddress); o.insert("manufacturer",d.manufacturer); o.insert("model",d.model);
     o.insert("firmwareVersion",d.firmwareVersion); o.insert("hardwareId",d.hardwareId);
-    o.insert("serialNumber",d.serialNumber); o.insert("deviceServiceUrl",d.deviceServiceUrl);
+    o.insert("serialNumber",d.serialNumber); o.insert("deviceServiceUrl",safePersistedUrl(d.deviceServiceUrl));
     o.insert("networkSummary",d.networkSummary); o.insert("ipv4Address",d.ipv4Address);
     o.insert("ipv4SubnetMask",d.ipv4SubnetMask); o.insert("ipv4Gateway",d.ipv4Gateway);
     o.insert("ipv4DnsServer",d.ipv4DnsServer); o.insert("ipv4DhcpEnabled",d.ipv4DhcpEnabled);
     o.insert("ipv4ConfigurationKnown",d.ipv4ConfigurationKnown); o.insert("activationState",d.activationState);
     o.insert("capabilities",QJsonArray::fromStringList(d.capabilities));
     o.insert("discoverySources",QJsonArray::fromStringList(d.discoverySources));
-    o.insert("interfaceName",d.interfaceName); o.insert("onvifEndpoint",d.onvifEndpoint);
+    o.insert("interfaceName",d.interfaceName); o.insert("onvifEndpoint",safePersistedUrl(d.onvifEndpoint));
     o.insert("openPorts",QJsonArray::fromStringList(d.openPorts)); o.insert("isCandidate",d.isCandidate);
     o.insert("reachabilityStatus",QStringLiteral("Not checked")); o.insert("reachabilityCheckedAt",QString());
     o.insert("lastSuccessfulResponseAt",d.lastSuccessfulResponseAt); o.insert("lastSeenAt",d.lastSeenAt);
