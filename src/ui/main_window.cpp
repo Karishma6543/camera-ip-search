@@ -1083,6 +1083,8 @@ void MainWindow::buildUi()
             DeviceRecord device;
             device.ipAddress = ipItem->text();
             device.interfaceName = ipItem->data(Qt::UserRole + 1).toString();
+            if (device.interfaceName.isEmpty() && interfaceSelector_)
+                device.interfaceName = interfaceSelector_->currentData().toString();
             if (!device.ipAddress.isEmpty()) devices.append(device);
         }
         if (devices.isEmpty()) {
@@ -1093,6 +1095,8 @@ void MainWindow::buildUi()
                 DeviceRecord device;
                 device.ipAddress = ipItem->text();
                 device.interfaceName = ipItem->data(Qt::UserRole + 1).toString();
+                if (device.interfaceName.isEmpty() && interfaceSelector_)
+                    device.interfaceName = interfaceSelector_->currentData().toString();
                 if (!device.ipAddress.isEmpty()) devices.append(device);
             }
         }
