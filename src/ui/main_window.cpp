@@ -1482,7 +1482,7 @@ void MainWindow::buildUi()
     connect(openWebButton_, &QPushButton::clicked, this, &MainWindow::openSelectedWebInterface);
     connect(initializeSelectedButton_, &QPushButton::clicked, this, &MainWindow::openSelectedWebInterface);
     connect(liveViewButton, &QPushButton::clicked, this, &MainWindow::openSelectedLiveView);
-    connect(deviceTable_, &QTableWidget::itemSelectionChanged, this, [this] {
+    connect(deviceTable_, &QTableWidget::itemSelectionChanged, this, [this, liveViewButton] {
         const int row = selectedDeviceRow();
         const bool hasSelection = row >= 0;
         const auto *ipItem = hasSelection ? deviceTable_->item(row, 1) : nullptr;
