@@ -80,6 +80,7 @@ private:
     QHash<QString, DeviceRecord> discoveredCandidates_;
     QTimer scheduler_;
     bool running_{false};
+    bool preferIcmp_{true};
     int candidates_{0};
     int completedProbes_{0};
     int totalProbes_{0};

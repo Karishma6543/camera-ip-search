@@ -1302,8 +1302,16 @@ void MainWindow::buildUi()
             return;
         }
 
+        // A fresh live scan must not inherit stale search/filter state from
+        // the previous session. Otherwise the discovery counter can increase
+        // while every newly inserted row remains hidden by an old filter.
+        if (searchEdit_) searchEdit_->clear();
+        if (deviceTypeFilter_) deviceTypeFilter_->setCurrentIndex(0);
+        if (manufacturerFilter_) manufacturerFilter_->setCurrentIndex(0);
+        if (statusFilter_) statusFilter_->setCurrentIndex(0);
         deviceTable_->setRowCount(0);
         updateDeviceSummary();
+        applyFilters();
         scanButton_->setText(tr("Stop scan"));
         subnetScanButton_->setEnabled(false);
         if (operationProgress_) {
@@ -1312,12 +1320,13 @@ void MainWindow::buildUi()
             operationProgress_->show();
         }
 
-        const QString selectedName = interfaceSelector_->currentData().toString();
-        discovery_->start(selectedName, true);
+        // The primary Discover action always covers every eligible active
+        // IPv4 adapter (Ethernet, Wi-Fi and other NICs). The selector is kept
+        // for the explicit single-subnet scan action only.
+        discovery_->start(QString(), true);
 
         QVector<SubnetScanner::InterfaceTarget> targets;
         for (const QNetworkInterface &interface : QNetworkInterface::allInterfaces()) {
-            if (!selectedName.isEmpty() && interface.name() != selectedName) continue;
             const auto flags = interface.flags();
             if (!flags.testFlag(QNetworkInterface::IsUp) ||
                 !flags.testFlag(QNetworkInterface::IsRunning) ||
