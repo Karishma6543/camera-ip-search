@@ -213,13 +213,22 @@ void SubnetScanner::cancel()
 void SubnetScanner::schedule()
 {
     if (!running_) return;
-    while (active_.size() + activeIcmp_.size() < maxConcurrent_ && !pendingIcmp_.isEmpty()) {
-        const PendingIcmpProbe task = pendingIcmp_.takeLast();
-        launchIcmpProbe(task);
-    }
-    while (active_.size() + activeIcmp_.size() < maxConcurrent_ && !pending_.isEmpty()) {
-        const PendingProbe task = pending_.takeLast();
-        launchProbe(task);
+
+    // Interleave ICMP and TCP work. Launching the entire ICMP queue first can
+    // delay TCP-only cameras for minutes on large subnets where echo is blocked.
+    while (active_.size() + activeIcmp_.size() < maxConcurrent_ &&
+           (!pendingIcmp_.isEmpty() || !pending_.isEmpty())) {
+        const bool launchIcmp = !pendingIcmp_.isEmpty() &&
+            (preferIcmp_ || pending_.isEmpty());
+        if (launchIcmp) {
+            const PendingIcmpProbe task = pendingIcmp_.takeLast();
+            launchIcmpProbe(task);
+            preferIcmp_ = false;
+        } else if (!pending_.isEmpty()) {
+            const PendingProbe task = pending_.takeLast();
+            launchProbe(task);
+            preferIcmp_ = true;
+        }
     }
     finishIfDone();
 }
