@@ -26,6 +26,7 @@
 #include <QProgressBar>
 #include <QSplitter>
 #include <QFrame>
+#include <QGroupBox>
 #include <QVBoxLayout>
 #include <QTcpServer>
 #include <QTcpSocket>
