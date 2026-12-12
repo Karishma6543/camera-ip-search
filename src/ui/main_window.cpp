@@ -1356,7 +1356,14 @@ void MainWindow::buildUi()
                                  .arg(targets.size()));
             }
         } else {
+            lastScanScopeSummary_ = tr("No active adapter has a usable IPv4 subnet");
             updateStatus(tr("Running ONVIF / SSDP / Oxita discovery. No eligible IPv4 subnet is available for the TCP sweep."));
+            if (inventoryEmptyState_) {
+                inventoryEmptyState_->setText(
+                    tr("No scan-able IPv4 subnet is available.\nCheck that the camera-connected Ethernet or Wi-Fi adapter is enabled and has an IPv4 address and subnet mask. "
+                       "If the camera uses a factory static IP on another subnet, the PC and camera must first be placed on a compatible subnet."));
+                inventoryEmptyState_->show();
+            }
         }
 
         if (!discovery_->isRunning() && !subnetScanner_->isRunning()) {
