@@ -30,7 +30,7 @@ SafeSubnetRecovery::Plan SafeSubnetRecovery::buildPlan(const QString &cameraAddr
   QStringLiteral("Never assign the camera address to the host; this is a temporary host address only.")};
  p.restorationSteps={
   QStringLiteral("Restore the exact original host configuration recorded above."),
-  host.configurationMode.toLower()==QStringLiteral("dhcp")?QStringLiteral("Re-enable DHCP and renew the lease."):QStringLiteral("Restore the recorded static address, prefix, gateway and DNS."),
+  host.configurationMode.toLower()==QStringLiteral("dhcp") ? QStringLiteral("Re-enable DHCP and renew the lease.") : (host.configurationMode.toLower()==QStringLiteral("static") ? QStringLiteral("Restore the recorded static address, prefix, gateway and DNS.") : QStringLiteral("Original configuration mode is unknown. Restore DHCP or static mode exactly as recorded in the OS; do not assume static.")),
   QStringLiteral("Verify the original gateway, routes and connectivity before closing recovery.")};
  return p;
 }
