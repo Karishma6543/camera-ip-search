@@ -149,6 +149,36 @@ IpAddressProbeResult IpConflictProbe::probe(const QString &targetAddress,
                        .arg(process.exitStatus() == QProcess::NormalExit
                                 ? QStringLiteral("normal") : QStringLiteral("crashed"),
                             output.trimmed()));
+#elif defined(Q_OS_MACOS)
+    Q_UNUSED(arpingProgram)
+    // macOS does not expose a portable unprivileged DAD API to this process.
+    // A resolved neighbour-cache entry is positive occupancy evidence only;
+    // a missing/incomplete entry remains Unknown and never means "free".
+    QProcess process;
+    process.setProgram(QStringLiteral("/usr/sbin/arp"));
+    process.setArguments({QStringLiteral("-n"), target.toString()});
+    process.start();
+    if (!process.waitForStarted(1000))
+        return unknown(QStringLiteral("Could not start the macOS ARP cache lookup."));
+    if (!process.waitForFinished(1500)) {
+        process.kill();
+        process.waitForFinished(250);
+        return unknown(QStringLiteral("macOS ARP cache lookup timed out; vacancy is not established."));
+    }
+    const QString output = QString::fromLocal8Bit(process.readAllStandardOutput() +
+                                                   process.readAllStandardError());
+    static const QRegularExpression resolvedMac(
+        QStringLiteral(R"(\bat\s+([0-9a-f]{2}:){5}[0-9a-f]{2}\b)"),
+        QRegularExpression::CaseInsensitiveOption);
+    if (process.exitStatus() == QProcess::NormalExit && process.exitCode() == 0 &&
+        resolvedMac.match(output).hasMatch() &&
+        !output.contains(QStringLiteral("incomplete"), Qt::CaseInsensitive)) {
+        return {IpAddressProbeState::Conflict,
+                QStringLiteral("macOS has a resolved ARP neighbour entry for %1 on the selected network. Treat it as occupied; the cache entry may be stale and requires manual confirmation. %2")
+                    .arg(target.toString(), output.trimmed())};
+    }
+    return unknown(QStringLiteral("macOS has no usable resolved ARP cache entry for %1. This is not proof that the address is free. %2")
+                       .arg(target.toString(), output.trimmed()));
 #else
     Q_UNUSED(arpingProgram)
     return unknown(QStringLiteral("A validated interface-scoped ARP duplicate-address backend is not available on this platform."));
