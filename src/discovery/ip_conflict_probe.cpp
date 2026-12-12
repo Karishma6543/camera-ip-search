@@ -168,7 +168,7 @@ IpAddressProbeResult IpConflictProbe::probe(const QString &targetAddress,
     const QString output = QString::fromLocal8Bit(process.readAllStandardOutput() +
                                                    process.readAllStandardError());
     static const QRegularExpression resolvedMac(
-        QStringLiteral(R"(\\bat\\s+([0-9a-f]{2}:){5}[0-9a-f]{2}\\b)"),
+        QStringLiteral(R"(\bat\s+([0-9a-f]{2}:){5}[0-9a-f]{2}\b)"),
         QRegularExpression::CaseInsensitiveOption);
     if (process.exitStatus() == QProcess::NormalExit && process.exitCode() == 0 &&
         resolvedMac.match(output).hasMatch() &&
