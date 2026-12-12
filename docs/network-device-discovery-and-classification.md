@@ -12,11 +12,13 @@ The selected interface is used for the probes. Choosing “All active IPv4 inter
 
 ## Subnet scan
 
-The opt-in IPv4 TCP scan checks common management and device service ports:
+The integrated IPv4 fallback scans each eligible host with a source-address-bound ICMP echo request and TCP connection checks against common management/device service ports. A positive ICMP response or TCP connection creates an **unverified candidate**; neither identifies the device model or proves that it is a camera. ICMP can be blocked by host firewalls, and no response is not proof that a host is absent.
+
+The TCP scan checks common management and device service ports:
 
 `22, 23, 53, 80, 135, 139, 443, 445, 515, 554, 631, 1900, 2869, 3389, 5000, 5357, 7547, 8000, 8080, 8443, 8899, 9100, 34567`.
 
-A successful connection creates or enriches an **unverified candidate**. It is not proof of a particular device type, and the scanner does not authenticate to services. It normally scans up to 256 host addresses. For subnets containing 257–4096 hosts, the UI offers a full scan or a 256-address window around the selected interface address. Subnets larger than 4096 hosts remain windowed to avoid unexpectedly huge scans. The scanner is TCP-only; UDP-only services may not be found by this fallback.
+A successful connection creates or enriches an **unverified candidate**. It is not proof of a particular device type, and the scanner does not authenticate to services. Up to 4,096 host addresses are scanned per subnet; larger subnets use a bounded window around the selected interface address. ICMP and TCP checks are both best-effort and may be filtered by the network. UDP-only services still depend on the ONVIF/SSDP/Oxita discovery probes.
 
 ## Classification and confidence
 
@@ -44,7 +46,7 @@ Device type, manufacturer/discovery source, reachability/activation status and f
 - Discovery responses do not establish that the device is safe, authenticated or manageable.
 - Manual inventory entry is not identity verification.
 - Static IPv4 UI preflight rejects addresses already used by another inventory device, reported gateway or local interface. It does not perform an active ARP duplicate-address probe before every write.
-- Reachability is based on TCP checks; a failed check is not definitive proof that a host is offline.
+- Subnet fallback reachability uses ICMP echo and TCP connection checks; a failed check is not definitive proof that a host is offline.
 - Cross-VLAN discovery requires a routed discovery design or scanning each authorized VLAN from a host attached to that VLAN.
 - Do not claim that the application finds every device on every network. Firewalls, ACLs, VLANs, disabled services, host isolation and unsupported protocols can hide devices.
 
