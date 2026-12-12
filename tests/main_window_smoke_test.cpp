@@ -44,7 +44,8 @@ private slots:
     void noInventoryDatabaseIsCreated();
     void officialOxitaLogoIsBundledAndDisplayed();
     void exposesAllWorkspacesAndAutomationControls();
-    void inventoryStartsWithGuidanceAndCompactColumns();\n    void deviceInspectorKeepsTechnicalDetailsCollapsed();
+    void inventoryStartsWithGuidanceAndCompactColumns();
+    void deviceInspectorKeepsTechnicalDetailsCollapsed();
     void workspaceNavigationIsAnchoredBelowDeviceTable();
     void initializeActionUsesEmbeddedCameraSetupWorkflow();
     void networkInterfaceHotplugMonitorIsEnabled();
