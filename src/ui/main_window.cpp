@@ -4,6 +4,11 @@
 #include <ws2tcpip.h>
 #include <windows.h>
 #include <iphlpapi.h>
+// Windows headers define `interface` as a macro (for COM declarations),
+// which collides with Qt's QNetworkInterface identifiers throughout this TU.
+#ifdef interface
+#undef interface
+#endif
 #elif defined(__linux__)
 #include <QTextStream>
 #endif
