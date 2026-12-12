@@ -925,9 +925,9 @@ void MainWindow::buildUi()
     renameButton->setEnabled(false);
     renameButton->setObjectName(QStringLiteral("renameLabelButton"));
     actionRow->addWidget(renameButton);
-    initializeSelectedButton_ = actionButton(tr("Initialize device"), toolbar, true);
+    initializeSelectedButton_ = actionButton(tr("Open setup / initialize"), toolbar, true);
     initializeSelectedButton_->setObjectName(QStringLiteral("initializeSelectedDeviceButton"));
-    initializeSelectedButton_->setToolTip(tr("Open the selected discovered device's own setup experience inside Oxita, then rediscover and verify its identity."));
+    initializeSelectedButton_->setToolTip(tr("Open the selected device's setup page. Automatic first-time activation requires an authorized vendor adapter for the exact model and firmware."));
     initializeSelectedButton_->setEnabled(false);
     actionRow->addWidget(initializeSelectedButton_);
     actionRow->addStretch();
@@ -1510,7 +1510,7 @@ void MainWindow::buildUi()
                "<b>Scan selected subnet</b><br>Checks candidate addresses on the selected IPv4 interface. "
                "A TCP response is reachability evidence, not proof of ONVIF compatibility or camera identity.<br><br>"
                "<b>Device information</b><br>Select a device and use Refresh device info to query its reachable ONVIF device service. "
-                "<b>Initialize / open camera setup</b><br>Opens the selected device web interface inside Oxita. Complete activation on the camera page itself. " 
+                "<b>Open setup / initialize</b><br>Opens the selected device web interface inside Oxita. Automatic first-time activation requires an authorized vendor adapter for the exact model and firmware. " 
                 "The Done action starts fresh discovery; it does not by itself prove that activation succeeded. "
                "Reported fields depend on the camera and its firmware.<br><br>"
                "<b>Network configuration</b><br>Static IPv4 changes require a verified ONVIF interface token and current interface details. "
@@ -1686,7 +1686,7 @@ QWidget *MainWindow::makeMaintenanceTab(QWidget *parent)
     deviceActions->setVerticalSpacing(8);
     refreshDeviceButton_ = actionButton(tr("Refresh device info"), devicePanel);
     refreshDeviceButton_->setEnabled(false);
-    openWebButton_ = actionButton(tr("Initialize device"), devicePanel, true);
+    openWebButton_ = actionButton(tr("Open setup / initialize"), devicePanel, true);
     openWebButton_->setObjectName(QStringLiteral("initializeCameraButton"));
     openWebButton_->setToolTip(tr("Open the selected camera web interface inside Oxita. Complete its own setup, then rediscover to verify."));
     openWebButton_->setEnabled(false);
@@ -3362,7 +3362,7 @@ void MainWindow::openSelectedWebInterface()
         evidence << tr("Notes: %1").arg(assessment.diagnostics.join(QStringLiteral(" | ")));
 
     QMessageBox preflight(this);
-    preflight.setWindowTitle(tr("Initialize device — preflight"));
+    preflight.setWindowTitle(tr("Open setup / initialize — preflight"));
     preflight.setIcon(QMessageBox::Information);
     preflight.setText(tr("Review the selected camera before opening its setup page."));
     evidence << tr("Device: %1").arg(label.isEmpty() ? expectedDevice.ipAddress : label);
