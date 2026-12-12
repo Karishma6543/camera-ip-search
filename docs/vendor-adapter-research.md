@@ -22,3 +22,18 @@ This is an evidence register, not a claim that vendor activation is implemented.
 ## Adapter acceptance gate
 
 A vendor adapter is not considered implemented until the repository contains its documented protocol contract, dependency/license record, identity matching rules, capability and activation probes, safe write workflow, post-write verification, error mapping, automated fixtures, and a physical test record for each claimed hardware/firmware family.
+
+
+## Implementation status (2026-12-12)
+
+The desktop application currently has **no registered vendor activation adapters** for CP PLUS, Prama, or Hikvision. Vendor-name recognition in the capability assessment is informational only; it is not evidence that the selected model can be activated programmatically.
+
+The UI labels the action **Open setup / initialize** and distinguishes opening the camera's own web setup page from automated activation. The initialization engine must continue to return Unsupported when no authorized adapter matches. It must never submit guessed activation endpoints, reuse credentials across brands, or mark a device initialized because a web page opened.
+
+### Required inputs before native activation can be implemented
+
+- **Hikvision:** exact SADP / Device Network SDK package and developer documentation, redistribution terms, target OS support, and camera model + firmware test matrix.
+- **CP PLUS:** written camera activation/API documentation or SDK from CP PLUS for the exact camera family and firmware, plus licensing terms.
+- **Prama:** written activation/API documentation or SDK from Prama for the exact camera family and firmware, plus licensing terms.
+
+For each vendor, implementation must include documented request/response fixtures, strict model/firmware matching, credential handling without logging or persistence, bounded timeouts/cancellation, explicit user confirmation before writes, and device-side verification after activation. Until those materials and physical devices are available, the vendor adapter remains intentionally unavailable rather than guessed.
