@@ -79,6 +79,8 @@ set(CAMERA_CORE_SOURCES
     src/discovery/ip_conflict_probe.cpp
     src/discovery/ip_assignment_planner.h
     src/discovery/ip_assignment_planner.cpp
+    src/discovery/safe_subnet_recovery.h
+    src/discovery/safe_subnet_recovery.cpp
     src/ui/camera_browser_policy.h
     src/ui/camera_browser_policy.cpp
     src/ui/camera_browser_dialog.h
@@ -143,6 +145,7 @@ if(BUILD_TESTING)
     add_camera_test(ip-assignment-planner-tests tests/ip_assignment_planner_test.cpp)
     add_camera_test(ip-assignment-preflight-tests tests/ip_assignment_preflight_test.cpp)
     add_camera_test(ip-conflict-probe-tests tests/ip_conflict_probe_test.cpp)
+    add_camera_test(safe-subnet-recovery-tests tests/safe_subnet_recovery_test.cpp)
     add_camera_test(firmware-package-validator-tests tests/firmware_package_validator_test.cpp)
     add_camera_test(diagnostic-log-tests tests/diagnostic_log_test.cpp)
     add_camera_test(discovery-wire-integration-tests tests/discovery_wire_integration_test.cpp)

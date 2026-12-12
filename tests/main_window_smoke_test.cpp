@@ -135,8 +135,9 @@ void MainWindowSmokeTest::startupShowsOperationHistory()
              "Launching the desktop app must not create an inventory database.");
     const auto *results = window.findChild<QTabWidget *>(QStringLiteral("deviceResultTabs"));
     QVERIFY(results);
-    QCOMPARE(results->count(), 1);
+    QCOMPARE(results->count(), 2);
     QCOMPARE(results->tabText(0), QStringLiteral("Live Scan Results"));
+    QCOMPARE(results->tabText(1), QStringLiteral("Saved Inventory"));
 }
 
 
@@ -147,7 +148,7 @@ void MainWindowSmokeTest::noInventoryDatabaseIsCreated()
     MainWindow window;
     const QString appData = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
     QVERIFY(!QFileInfo::exists(appData + QStringLiteral("/inventory.sqlite")));
-    QVERIFY(!window.findChild<QTableWidget *>(QStringLiteral("savedInventoryTable")));
+    QVERIFY(window.findChild<QTableWidget *>(QStringLiteral("savedInventoryTable")));
     QVERIFY(!window.findChild<QPushButton *>(QStringLiteral("backupInventoryButton")));
     QVERIFY(!window.findChild<QPushButton *>(QStringLiteral("restoreInventoryButton")));
 }
@@ -276,6 +277,9 @@ void MainWindowSmokeTest::manualCandidatesAreSessionOnly()
     QCOMPARE(live->rowCount(), 1);
     QCOMPARE(live->item(0, 1)->text(), QStringLiteral("192.168.10.25"));
     QCOMPARE(live->item(0, 2)->text(), QStringLiteral("Front entrance"));
+    const auto *saved = window.findChild<QTableWidget *>(QStringLiteral("savedInventoryTable"));
+    QVERIFY(saved);
+    QCOMPARE(saved->rowCount(), 0); // Manual, unverified candidates are not persisted.
     QVERIFY(!QFileInfo::exists(appData + QStringLiteral("/inventory.sqlite")));
 }
 
