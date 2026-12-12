@@ -14,6 +14,7 @@
 #endif
 #include "main_window.h"
 #include "camera_browser_dialog.h"
+#include "camera_live_view_dialog.h"
 #include "core/diagnostic_log.h"
 #include "core/device_identity.h"
 #include "core/device_classifier.h"
@@ -925,6 +926,11 @@ void MainWindow::buildUi()
     renameButton->setEnabled(false);
     renameButton->setObjectName(QStringLiteral("renameLabelButton"));
     actionRow->addWidget(renameButton);
+    auto *liveViewButton = actionButton(tr("Live view"), toolbar);
+    liveViewButton->setObjectName(QStringLiteral("liveViewButton"));
+    liveViewButton->setToolTip(tr("Open an RTSP stream for the selected camera. Stream path and credentials are supplied for this session only."));
+    liveViewButton->setEnabled(false);
+    actionRow->addWidget(liveViewButton);
     initializeSelectedButton_ = actionButton(tr("Initialize device"), toolbar, true);
     initializeSelectedButton_->setObjectName(QStringLiteral("initializeSelectedDeviceButton"));
     initializeSelectedButton_->setToolTip(tr("Open the selected discovered device's own setup experience inside Oxita, then rediscover and verify its identity."));
@@ -1475,6 +1481,7 @@ void MainWindow::buildUi()
     });
     connect(openWebButton_, &QPushButton::clicked, this, &MainWindow::openSelectedWebInterface);
     connect(initializeSelectedButton_, &QPushButton::clicked, this, &MainWindow::openSelectedWebInterface);
+    connect(liveViewButton, &QPushButton::clicked, this, &MainWindow::openSelectedLiveView);
     connect(deviceTable_, &QTableWidget::itemSelectionChanged, this, [this] {
         const int row = selectedDeviceRow();
         const bool hasSelection = row >= 0;
@@ -1488,6 +1495,7 @@ void MainWindow::buildUi()
             !ipItem->data(Qt::UserRole + 7).toString().isEmpty() &&
             ipItem->data(Qt::UserRole + 16).toBool();
         openWebButton_->setEnabled(hasSelection);
+        if (liveViewButton) liveViewButton->setEnabled(hasSelection);
         if (initializeSelectedButton_) initializeSelectedButton_->setEnabled(hasSelection);
         refreshDeviceButton_->setEnabled(hasOnvifService);
         if (auto *button = findChild<QPushButton *>(QStringLiteral("renameLabelButton")))
