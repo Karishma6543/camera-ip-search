@@ -10,6 +10,7 @@
 #include <QHash>
 #include <QTimer>
 #include <QTcpSocket>
+#include <QProcess>
 #include <QVector>
 
 class SubnetScanner final : public QObject
@@ -48,6 +49,16 @@ private:
         QHostAddress sourceAddress;
         QString interfaceName;
     };
+    struct PendingIcmpProbe {
+        QString ip;
+        QHostAddress sourceAddress;
+        QString interfaceName;
+    };
+    struct IcmpProbe {
+        QPointer<QProcess> process;
+        QString ip;
+        QString interfaceName;
+    };
     struct Probe {
         QPointer<QTcpSocket> socket;
         QPointer<QTimer> timeout;
@@ -57,10 +68,14 @@ private:
     };
     void schedule();
     void launchProbe(const PendingProbe &task);
+    void launchIcmpProbe(const PendingIcmpProbe &task);
+    void completeIcmpProbe(QProcess *process, bool responded);
     void completeProbe(QTcpSocket *socket, bool connected);
     void finishIfDone();
 
     QVector<Probe> active_;
+    QVector<IcmpProbe> activeIcmp_;
+    QVector<PendingIcmpProbe> pendingIcmp_;
     QVector<PendingProbe> pending_;
     QHash<QString, DeviceRecord> discoveredCandidates_;
     QTimer scheduler_;
