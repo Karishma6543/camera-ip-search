@@ -73,6 +73,12 @@
 #include <QThread>
 #include <QMetaObject>
 #include <QPointer>
+#ifdef Q_OS_WIN
+#include <iphlpapi.h>
+#include <ws2tcpip.h>
+#elif defined(Q_OS_LINUX)
+#include <QTextStream>
+#endif
 #include "oxita_theme.h"
 
 namespace {
@@ -131,6 +137,100 @@ QString interfaceForConflictProbe(const QString &requestedName, const QString &t
         }
     }
     return match;
+}
+
+QString systemRouteDiagnostics(const QNetworkInterface &interface)
+{
+    QStringList details;
+#ifdef Q_OS_WIN
+    ULONG size = 16 * 1024;
+    QByteArray storage(static_cast<qsizetype>(size), Qt::Uninitialized);
+    ULONG status = GetAdaptersAddresses(AF_INET, GAA_FLAG_INCLUDE_PREFIX, nullptr,
+        reinterpret_cast<PIP_ADAPTER_ADDRESSES>(storage.data()), &size);
+    if (status == ERROR_BUFFER_OVERFLOW) {
+        storage.resize(static_cast<qsizetype>(size));
+        status = GetAdaptersAddresses(AF_INET, GAA_FLAG_INCLUDE_PREFIX, nullptr,
+            reinterpret_cast<PIP_ADAPTER_ADDRESSES>(storage.data()), &size);
+    }
+    if (status == NO_ERROR) {
+        for (auto *adapter = reinterpret_cast<PIP_ADAPTER_ADDRESSES>(storage.data());
+             adapter; adapter = adapter->Next) {
+            if (adapter->IfIndex != static_cast<ULONG>(interface.index())) continue;
+            auto appendAddress = [&details](const QString &label, PIP_ADAPTER_UNICAST_ADDRESS address) {
+                Q_UNUSED(address);
+                Q_UNUSED(label);
+            };
+            Q_UNUSED(appendAddress);
+            auto addressText = [](PIP_ADAPTER_DNS_SERVER_ADDRESS address) {
+                QStringList values;
+                for (auto *item = address; item; item = item->Next) {
+                    if (!item->Address.lpSockaddr || item->Address.lpSockaddr->sa_family != AF_INET) continue;
+                    const auto *ipv4 = reinterpret_cast<const sockaddr_in *>(item->Address.lpSockaddr);
+                    char buffer[INET_ADDRSTRLEN] = {};
+                    if (InetNtopA(AF_INET, const_cast<IN_ADDR *>(&ipv4->sin_addr), buffer, sizeof(buffer)))
+                        values << QString::fromLatin1(buffer);
+                }
+                return values;
+            };
+            QStringList gateways;
+            for (auto *item = adapter->FirstGatewayAddress; item; item = item->Next) {
+                if (!item->Address.lpSockaddr || item->Address.lpSockaddr->sa_family != AF_INET) continue;
+                const auto *ipv4 = reinterpret_cast<const sockaddr_in *>(item->Address.lpSockaddr);
+                char buffer[INET_ADDRSTRLEN] = {};
+                if (InetNtopA(AF_INET, const_cast<IN_ADDR *>(&ipv4->sin_addr), buffer, sizeof(buffer)))
+                    gateways << QString::fromLatin1(buffer);
+            }
+            details << QObject::tr("Default gateway: %1").arg(
+                gateways.isEmpty() ? QObject::tr("Not reported") : gateways.join(QStringLiteral(", ")));
+            if (adapter->Dhcpv4Server.lpSockaddr &&
+                adapter->Dhcpv4Server.lpSockaddr->sa_family == AF_INET) {
+                const auto *server = reinterpret_cast<const sockaddr_in *>(adapter->Dhcpv4Server.lpSockaddr);
+                char buffer[INET_ADDRSTRLEN] = {};
+                if (InetNtopA(AF_INET, const_cast<IN_ADDR *>(&server->sin_addr), buffer, sizeof(buffer)))
+                    details << QObject::tr("DHCP server: %1").arg(QString::fromLatin1(buffer));
+            }
+            const auto dns = addressText(adapter->FirstDnsServerAddress);
+            details << QObject::tr("DNS servers: %1").arg(
+                dns.isEmpty() ? QObject::tr("Not reported") : dns.join(QStringLiteral(", ")));
+            details << QObject::tr("DHCP client: %1").arg(adapter->Dhcpv4Enabled
+                ? QObject::tr("Enabled") : QObject::tr("Disabled"));
+            return details.join(QLatin1Char('\n'));
+        }
+    }
+    details << QObject::tr("Gateway / DHCP / DNS: Windows adapter details unavailable (error %1).").arg(status);
+#elif defined(Q_OS_LINUX)
+    QFile routeFile(QStringLiteral("/proc/net/route"));
+    if (routeFile.open(QIODevice::ReadOnly | QIODevice::Text)) {
+        QTextStream stream(&routeFile);
+        (void)stream.readLine();
+        bool foundDefault = false;
+        while (!stream.atEnd()) {
+            const QStringList fields = stream.readLine().simplified().split(QLatin1Char(' '));
+            if (fields.size() < 4 || fields.at(0) != interface.name() ||
+                fields.at(1) != QStringLiteral("00000000")) continue;
+            bool flagsOk = false;
+            const uint flags = fields.at(3).toUInt(&flagsOk, 16);
+            if (!flagsOk || (flags & 0x1U) == 0) continue;
+            bool gatewayOk = false;
+            const uint gateway = fields.at(2).toUInt(&gatewayOk, 16);
+            if (!gatewayOk) continue;
+            const QString gatewayText = QStringLiteral("%1.%2.%3.%4")
+                .arg(gateway & 0xffU).arg((gateway >> 8U) & 0xffU)
+                .arg((gateway >> 16U) & 0xffU).arg((gateway >> 24U) & 0xffU);
+            details << QObject::tr("Default gateway: %1").arg(gatewayText);
+            foundDefault = true;
+            break;
+        }
+        if (!foundDefault) details << QObject::tr("Default gateway: No default route on this interface");
+    } else {
+        details << QObject::tr("Default gateway: /proc/net/route is unavailable");
+    }
+    details << QObject::tr("DHCP state and per-interface DNS: not exposed by this read-only Linux route probe");
+#else
+    Q_UNUSED(interface);
+    details << QObject::tr("Default gateway / DHCP / DNS details are not exposed by this platform adapter.");
+#endif
+    return details.join(QLatin1Char('\n'));
 }
 
 QString reservedIpv4Reason(const QString &candidate, const QTableWidget *table,
@@ -488,7 +588,7 @@ void MainWindow::populateInterfaces()
     }
     fingerprintParts.sort();
     const QString fingerprint = fingerprintParts.join(QLatin1Char(';'));
-    if (fingerprint == interfaceInventoryFingerprint_) return;
+    if (fingerprint == interfaceInventoryFingerprint_) { updateLocalNetworkSummary(); return; }
     const bool changed = !interfaceInventoryFingerprint_.isEmpty();
     interfaceInventoryFingerprint_ = fingerprint;
 
@@ -2404,6 +2504,7 @@ void MainWindow::updateLocalNetworkSummary()
         ? tr("Disabled")
         : (interfaceFlags.testFlag(QNetworkInterface::IsRunning) ? tr("Up") : tr("Link down"));
     details << tr("Link state: %1").arg(linkState);
+    details << systemRouteDiagnostics(interface);
     if (!foundIpv4) {
         details << tr("IPv4 address: Not available");
         if (!interfaceFlags.testFlag(QNetworkInterface::IsRunning)) {
