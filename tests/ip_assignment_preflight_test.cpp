@@ -1,6 +1,7 @@
 #include "app/ip_assignment_preflight.h"
 
 #include <QtTest>
+#include <stdexcept>
 
 class IpAssignmentPreflightTest final : public QObject
 {
@@ -12,6 +13,7 @@ private slots:
     void blocksLiveConflicts();
     void blocksUnknownProbeResults();
     void blocksMissingProbe();
+    void blocksProbeExceptions();
     void rejectsDuplicateTargets();
 };
 
@@ -87,6 +89,20 @@ void IpAssignmentPreflightTest::blocksMissingProbe()
     };
     const auto results = IpAssignmentPreflight::evaluate(plan, {}, {}, {});
     QCOMPARE(results.first().state, IpAssignmentPreflightState::ProbeUnavailable);
+}
+
+void IpAssignmentPreflightTest::blocksProbeExceptions()
+{
+    const QList<IpAssignmentTarget> plan{
+        {QStringLiteral("cam-a"), {}, QStringLiteral("192.168.1.20")}
+    };
+    const auto results = IpAssignmentPreflight::evaluate(
+        plan, {}, {}, [](const QString &) -> IpAddressProbeResult {
+            throw std::runtime_error("native probe failed");
+        });
+    QCOMPARE(results.size(), 1);
+    QCOMPARE(results.first().state, IpAssignmentPreflightState::ProbeUnavailable);
+    QVERIFY(results.first().message.contains(QStringLiteral("assignment is blocked")));
 }
 
 void IpAssignmentPreflightTest::rejectsDuplicateTargets()
