@@ -124,6 +124,8 @@ void SubnetScannerTest::cancelsAnActiveSubnetScan()
 {
     SubnetScanner scanner;
     QSignalSpy cancelled(&scanner, &SubnetScanner::cancelled);
+    QSignalSpy phases(&scanner, &SubnetScanner::phaseChanged);
+    QSignalSpy progress(&scanner, &SubnetScanner::progressChanged);
     bool started = false;
     for (const QNetworkInterface &interface : QNetworkInterface::allInterfaces()) {
         const auto flags = interface.flags();
@@ -145,6 +147,9 @@ void SubnetScannerTest::cancelsAnActiveSubnetScan()
     if (!started) QSKIP("No eligible non-loopback IPv4 subnet is available on this runner.");
 
     QVERIFY(scanner.isRunning());
+    QVERIFY(!phases.isEmpty());
+    QCOMPARE(phases.first().first().toString(), QStringLiteral("Fast discovery"));
+    QVERIFY(!progress.isEmpty());
     scanner.cancel();
     QVERIFY(!scanner.isRunning());
     QCOMPARE(cancelled.count(), 1);
