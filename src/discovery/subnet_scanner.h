@@ -9,7 +9,6 @@
 #include <QPointer>
 #include <QHash>
 #include <QTimer>
-#include <QElapsedTimer>
 #include <QTcpSocket>
 #include <QProcess>
 #include <QVector>
@@ -82,7 +81,6 @@ private:
     QVector<PendingProbe> pendingDeep_;
     QHash<QString, DeviceRecord> discoveredCandidates_;
     QTimer scheduler_;
-    QElapsedTimer elapsedTimer_;
     bool running_{false};
     bool preferIcmp_{true};
     int candidates_{0};
