@@ -5,7 +5,6 @@
 #include <algorithm>
 #include <QSet>
 #include <QProcess>
-#include <QElapsedTimer>
 
 namespace {
 constexpr int kConnectTimeoutMs = 900;
@@ -87,7 +86,6 @@ bool SubnetScanner::start(const QVector<InterfaceTarget> &targets, quint32 maxHo
     totalProbes_ = 0;
     noResponseProbes_ = 0;
     sourceBindFailures_ = 0;
-    elapsedTimer_.start();
 
     const quint32 scanLimit = maxHosts == 0 ? 4096U : qMin(maxHosts, 4096U);
     QSet<QString> queued;
