@@ -9,6 +9,7 @@
 #include <QNetworkReply>
 #include <QNetworkRequest>
 #include <QNetworkProxy>
+#include <QSslError>
 #include <QTimer>
 
 #include <algorithm>
@@ -39,6 +40,15 @@ QHash<QString, int> probeBatch(const QList<QUrl> &urls, bool useHead)
             request.setRawHeader("Range", "bytes=0-0");
 
         QNetworkReply *reply = useHead ? manager.head(request) : manager.get(request);
+        // Endpoint detection sends only an unauthenticated HEAD (or a
+        // one-byte Range fallback). Permit a self-signed camera certificate
+        // for this probe only; the embedded browser separately asks the user
+        // before proceeding with the actual camera page.
+        QObject::connect(reply, &QNetworkReply::sslErrors, reply,
+                         [reply](const QList<QSslError> &errors) {
+            Q_UNUSED(errors);
+            reply->ignoreSslErrors();
+        });
         replies.push_back(reply);
         ++pending;
         QObject::connect(reply, &QNetworkReply::finished, &loop, [&loop, &pending] {
