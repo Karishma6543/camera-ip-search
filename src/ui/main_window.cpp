@@ -956,9 +956,9 @@ void MainWindow::buildUi()
     liveViewButton->setToolTip(tr("Open an RTSP stream for the selected camera. Stream path and credentials are supplied for this session only."));
     liveViewButton->setEnabled(false);
     actionRow->addWidget(liveViewButton);
-    initializeSelectedButton_ = actionButton(tr("Initialize device"), toolbar, true);
+    initializeSelectedButton_ = actionButton(tr("Open setup / initialize"), toolbar, true);
     initializeSelectedButton_->setObjectName(QStringLiteral("initializeSelectedDeviceButton"));
-    initializeSelectedButton_->setToolTip(tr("Open the selected discovered device's own setup experience inside Oxita, then rediscover and verify its identity."));
+    initializeSelectedButton_->setToolTip(tr("Open the selected device's setup page. Automatic first-time activation requires an authorized vendor adapter for the exact model and firmware."));
     initializeSelectedButton_->setEnabled(false);
     actionRow->addWidget(initializeSelectedButton_);
     actionRow->addStretch();
@@ -1753,7 +1753,7 @@ QWidget *MainWindow::makeMaintenanceTab(QWidget *parent)
     auto *deviceLayout = new QVBoxLayout(devicePanel);
     deviceLayout->setSpacing(8);
     auto *deviceDescription = mutedLabel(
-        tr("Select any discovered camera or IP candidate and choose Initialize device. Oxita opens its setup page inside the app, then rediscovers and verifies the same device. Vendor activation is model- and firmware-dependent."),
+        tr("Select a discovered camera or IP candidate and choose Open setup / initialize. Oxita opens its setup page inside the app. Automatic activation is only available when an authorized adapter supports the exact model and firmware; opening a web page does not verify activation."),
         devicePanel);
     deviceLayout->addWidget(deviceDescription);
     auto *deviceActions = new QGridLayout();
@@ -1761,9 +1761,9 @@ QWidget *MainWindow::makeMaintenanceTab(QWidget *parent)
     deviceActions->setVerticalSpacing(8);
     refreshDeviceButton_ = actionButton(tr("Refresh device info"), devicePanel);
     refreshDeviceButton_->setEnabled(false);
-    openWebButton_ = actionButton(tr("Initialize device"), devicePanel, true);
+    openWebButton_ = actionButton(tr("Open setup / initialize"), devicePanel, true);
     openWebButton_->setObjectName(QStringLiteral("initializeCameraButton"));
-    openWebButton_->setToolTip(tr("Open the selected camera web interface inside Oxita. Complete its own setup, then rediscover to verify."));
+    openWebButton_->setToolTip(tr("Open the selected camera web interface inside Oxita. Automatic first-time activation requires an authorized vendor adapter for the exact model and firmware."));
     openWebButton_->setEnabled(false);
     deviceActions->addWidget(refreshDeviceButton_, 0, 0);
     deviceActions->addWidget(openWebButton_, 0, 1);
@@ -3436,7 +3436,7 @@ void MainWindow::openSelectedWebInterface()
         evidence << tr("Notes: %1").arg(assessment.diagnostics.join(QStringLiteral(" | ")));
 
     QMessageBox preflight(this);
-    preflight.setWindowTitle(tr("Initialize device — preflight"));
+    preflight.setWindowTitle(tr("Open setup / initialize — preflight"));
     preflight.setIcon(QMessageBox::Information);
     preflight.setText(tr("Review the selected camera before opening its setup page."));
     evidence << tr("Device: %1").arg(label.isEmpty() ? expectedDevice.ipAddress : label);
