@@ -9,6 +9,7 @@
 #include <QPointer>
 #include <QHash>
 #include <QTimer>
+#include <QElapsedTimer>
 #include <QTcpSocket>
 #include <QProcess>
 #include <QVector>
@@ -39,6 +40,7 @@ signals:
     void candidateFound(const DeviceRecord &device);
     void statusChanged(const QString &message);
     void progressChanged(int completedProbes, int totalProbes, int candidateCount);
+    void phaseChanged(const QString &phase);
     void finished(int candidateCount);
     void cancelled(int candidateCount);
 
@@ -77,8 +79,10 @@ private:
     QVector<IcmpProbe> activeIcmp_;
     QVector<PendingIcmpProbe> pendingIcmp_;
     QVector<PendingProbe> pending_;
+    QVector<PendingProbe> pendingDeep_;
     QHash<QString, DeviceRecord> discoveredCandidates_;
     QTimer scheduler_;
+    QElapsedTimer elapsedTimer_;
     bool running_{false};
     bool preferIcmp_{true};
     int candidates_{0};

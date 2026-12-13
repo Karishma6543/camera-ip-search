@@ -5,6 +5,7 @@
 #include <QUrl>
 
 #include <QMainWindow>
+#include <QElapsedTimer>
 #include <QVector>
 #include "adapters/adapter_registry.h"
 
@@ -61,6 +62,7 @@ private:
     QLabel *statusLabel_{nullptr};
     QProgressBar *operationProgress_{nullptr};
     QLabel *summaryLabel_{nullptr};
+    QLabel *scanProgressLabel_{nullptr};
     QLabel *inventoryEmptyState_{nullptr};
     QLabel *deviceCountValue_{nullptr};
     QLabel *liveCountMetric_{nullptr};
@@ -104,6 +106,8 @@ private:
     QTimer *liveExpiryTimer_{nullptr};
     QString interfaceInventoryFingerprint_;
     QString lastScanScopeSummary_;
+    QString scanPhase_{QStringLiteral("Fast discovery")};
+    QElapsedTimer scanElapsedTimer_;
     DeviceRecord pendingCameraVerification_;
     bool pendingCameraVerificationActive_{false};
     bool pendingCameraIdentityMatched_{false};
