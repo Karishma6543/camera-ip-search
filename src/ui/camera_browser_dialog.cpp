@@ -199,7 +199,7 @@ CameraBrowserDialog::CameraBrowserDialog(const QUrl &cameraUrl,
         prompt.setText(tr("The HTTPS certificate presented by %1 cannot be verified.")
                            .arg(allowedHost_));
         prompt.setInformativeText(
-            tr("%1\\n\\nIf this is the camera you intentionally connected to your local network, "
+            tr("%1\n\nIf this is the camera you intentionally connected to your local network, "
                "you may continue once for this browser session. Do not continue on an untrusted network "
                "or if you do not recognize this device. Oxita will not save a certificate exception.")
                 .arg(error.description()));
