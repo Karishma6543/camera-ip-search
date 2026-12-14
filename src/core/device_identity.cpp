@@ -1,5 +1,6 @@
 #include "device_identity.h"
 #include <QRegularExpression>
+#include <QStringList>
 
 
 namespace {
@@ -146,6 +147,34 @@ QString findMatchingKey(const QHash<QString, DeviceRecord> &devices,
         return it.key();
     }
     return {};
+}
+
+QString storageKeyFor(const QHash<QString, DeviceRecord> &devices,
+                      const DeviceRecord &observation)
+{
+    const QString matchedKey = findMatchingKey(devices, observation);
+    if (!matchedKey.isEmpty())
+        return matchedKey;
+
+    const QString mac = normalizeMacAddress(observation.macAddress);
+    const QString baseKey = !mac.isEmpty() ? mac
+        : (!observation.ipAddress.trimmed().isEmpty() ? observation.ipAddress.trimmed()
+                                                       : observation.onvifEndpoint.trimmed());
+    if (baseKey.isEmpty() || !devices.contains(baseKey))
+        return baseKey;
+
+    const QString discriminator = QStringList{
+        mac,
+        observation.manufacturer.trimmed().toLower(),
+        observation.serialNumber.trimmed().toLower(),
+        observation.onvifEndpoint.trimmed().toLower(),
+        observation.ipAddress.trimmed()
+    }.join(QLatin1Char('|'));
+    QString uniqueKey = QStringLiteral("identity:") + discriminator;
+    int suffix = 1;
+    while (devices.contains(uniqueKey))
+        uniqueKey = QStringLiteral("identity:%1:%2").arg(discriminator).arg(suffix++);
+    return uniqueKey;
 }
 
 bool hasStrongMatch(const DeviceRecord &expected, const DeviceRecord &observation)
