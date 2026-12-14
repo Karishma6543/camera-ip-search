@@ -19,10 +19,6 @@ const QVector<quint16> kDeepDevicePorts{
     22, 23, 53, 81, 135, 139, 445, 515, 631, 2869, 3389,
     5000, 5001, 5357, 7547, 8001, 8081, 8443, 9000, 9100
 };
-QString candidateIdentityKey(const QString &ip, const QString &interfaceName)
-{
-    return interfaceName.trimmed() + QLatin1Char('|') + ip.trimmed();
-}
 }
 
 SubnetScanner::SubnetScanner(QObject *parent) : QObject(parent)
@@ -36,6 +32,12 @@ bool SubnetScanner::isRunning() const { return running_; }
 QString SubnetScanner::probeIdentityKey(const QString &ipv4Address, quint16 port)
 {
     return ipv4Address + QLatin1Char('|') + QString::number(port);
+}
+
+QString SubnetScanner::hostIdentityKey(const QString &ipv4Address,
+                                               const QString &interfaceName)
+{
+    return interfaceName.trimmed() + QLatin1Char('|') + ipv4Address.trimmed();
 }
 
 bool SubnetScanner::appendOpenPort(DeviceRecord &device, quint16 port)
@@ -150,7 +152,7 @@ bool SubnetScanner::start(const QVector<InterfaceTarget> &targets, quint32 maxHo
         for (quint32 host = scanFirst;; ++host) {
             if (host != ip) {
                 const QString address = QHostAddress(host).toString();
-                const QString hostKey = candidateIdentityKey(address, interface.name());
+                const QString hostKey = hostIdentityKey(address, interface.name());
                 if (!queuedHosts.contains(hostKey)) {
                     queuedHosts.insert(hostKey);
                     pendingIcmp_.append({address, entry.ip(), interface.name()});
@@ -306,7 +308,7 @@ void SubnetScanner::completeIcmpProbe(QProcess *process, bool responded)
     if (it == activeIcmp_.end()) return;
     const QString ip = it->ip;
     const QString interfaceName = it->interfaceName;
-    const QString key = candidateIdentityKey(ip, interfaceName);
+    const QString key = hostIdentityKey(ip, interfaceName);
     activeIcmp_.erase(it);
     if (process) process->deleteLater();
     ++completedProbes_;
