@@ -159,14 +159,15 @@ bool SubnetScanner::start(const QVector<InterfaceTarget> &targets, quint32 maxHo
                 // management/printing ports are deferred until the fast phase ends.
                 for (quint16 port : kFastDevicePorts) {
                     const QString key = interface.name() + QLatin1Char('|') +
-                        entry.ip().toString() + QLatin1Char('|') + probeIdentityKey(address, port);
+                        probeIdentityKey(address, port);
                     if (queued.contains(key)) continue;
                     queued.insert(key);
                     pending_.append({address, port, entry.ip(), interface.name()});
                 }
                 if (includeDeepScan) {
                     for (quint16 port : kDeepDevicePorts) {
-                        const QString key = probeIdentityKey(address, port);
+                        const QString key = interface.name() + QLatin1Char('|') +
+                            probeIdentityKey(address, port);
                         if (queued.contains(key)) continue;
                         queued.insert(key);
                         pendingDeep_.append({address, port, entry.ip(), interface.name()});
