@@ -12,6 +12,7 @@ private slots:
     void rejectsNetworkAndBroadcastAddresses();
     void rejectsInsufficientFreeAddresses();
     void rejectsInvalidMask();
+    void rejectsNonCanonicalAndReservedRanges();
     void mapsAddressesToSelectedDevices();
     void rejectsDuplicateDeviceIds();
     void reservesCurrentInventoryAddresses();
@@ -78,6 +79,20 @@ void IpAssignmentPlannerTest::rejectsInvalidMask()
         QStringLiteral("255.0.255.0"), 1, {}, &plan));
 }
 
+
+void IpAssignmentPlannerTest::rejectsNonCanonicalAndReservedRanges()
+{
+    QStringList plan;
+    QVERIFY(!IpAssignmentPlanner::buildRangePlan(
+        QStringLiteral("192.168.001.20"), QStringLiteral("192.168.1.30"),
+        QStringLiteral("255.255.255.0"), 1, {}, &plan));
+    QVERIFY(!IpAssignmentPlanner::buildRangePlan(
+        QStringLiteral("169.254.1.20"), QStringLiteral("169.254.1.30"),
+        QStringLiteral("255.255.255.0"), 1, {}, &plan));
+    QVERIFY(!IpAssignmentPlanner::buildRangePlan(
+        QStringLiteral("224.0.0.10"), QStringLiteral("224.0.0.20"),
+        QStringLiteral("255.255.255.0"), 1, {}, &plan));
+}
 
 void IpAssignmentPlannerTest::mapsAddressesToSelectedDevices()
 {
