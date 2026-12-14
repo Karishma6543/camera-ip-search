@@ -10,7 +10,7 @@ Implemented in source:
 - ONVIF WS-Discovery and project Contract B UDP 9988 discovery.
 - ONVIF device information, capability, network-interface and DNS enrichment.
 - Primary Discover runs a fast priority-port sweep of up to 512 hosts per eligible active IPv4 subnet; the explicit Scan subnet action runs fast plus deep ports over a 1,024-host window.
-- Discovery can target all active IPv4 interfaces or one selected interface.
+- Primary Discover always targets all eligible active IPv4 interfaces; explicit Scan subnet and interface-scoped network operations use the selected adapter.
 - SSDP/UPnP M-SEARCH discovery and bounded response parsing for gateway, printer and other UPnP advertisements.
 - Evidence-based device classification (Camera, NVR, Router, Switch, Printer, Computer, Unknown) with confidence labels and combined type/manufacturer/reachability filters.
 - TCP reachability checks.
