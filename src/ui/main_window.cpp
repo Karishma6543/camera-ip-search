@@ -3008,8 +3008,7 @@ void MainWindow::upsertDevice(DeviceRecord device)
             !unrelatedStrongIdentities && !incomingEndpoint.isEmpty() &&
             !existingEndpoint.isEmpty() &&
             incomingEndpoint.compare(existingEndpoint, Qt::CaseInsensitive) == 0;
-        const bool sameInterface = existing.interfaceName.trimmed().isEmpty() ||
-            device.interfaceName.trimmed().isEmpty() ||
+        const bool sameInterface =
             existing.interfaceName.trimmed() == device.interfaceName.trimmed();
         const bool sameIpWithoutIdentityConflict = sameInterface &&
             compatibleMac && !serialConflict && !unrelatedStrongIdentities &&
