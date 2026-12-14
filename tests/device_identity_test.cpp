@@ -10,6 +10,7 @@ private slots:
     void matchesMacAfterAddressChanges();
     void doesNotMergeDifferentMacsAtSameAddress();
     void doesNotReuseOccupiedStorageKeyForConflictingIdentity();
+    void keepsWeakSameIpRecordsSeparateAcrossInterfaces();
     void rejectsInvalidMacsAsStableIdentity();
     void rejectsMalformedMacTextAsStableIdentity();
     void rejectsPlaceholderSerialsAsStableIdentity();
@@ -119,6 +120,29 @@ void DeviceIdentityTest::doesNotReuseOccupiedStorageKeyForConflictingIdentity()
     inventory.insert(secondKey, second);
     QCOMPARE(inventory.size(), 2);
     QCOMPARE(DeviceIdentity::findMatchingKey(inventory, second), secondKey);
+}
+
+void DeviceIdentityTest::keepsWeakSameIpRecordsSeparateAcrossInterfaces()
+{
+    DeviceRecord ethernet;
+    ethernet.id = QStringLiteral("192.168.1.50");
+    ethernet.ipAddress = QStringLiteral("192.168.1.50");
+    ethernet.interfaceName = QStringLiteral("eth0");
+
+    DeviceRecord wifi = ethernet;
+    wifi.interfaceName = QStringLiteral("wlan0");
+
+    QHash<QString, DeviceRecord> inventory;
+    const QString ethernetKey = DeviceIdentity::storageKeyFor(inventory, ethernet);
+    QVERIFY(!ethernetKey.isEmpty());
+    inventory.insert(ethernetKey, ethernet);
+
+    QVERIFY(DeviceIdentity::findMatchingKey(inventory, wifi).isEmpty());
+    const QString wifiKey = DeviceIdentity::storageKeyFor(inventory, wifi);
+    QVERIFY(!wifiKey.isEmpty());
+    QVERIFY(wifiKey != ethernetKey);
+    inventory.insert(wifiKey, wifi);
+    QCOMPARE(inventory.size(), 2);
 }
 
 void DeviceIdentityTest::rejectsInvalidMacsAsStableIdentity()
