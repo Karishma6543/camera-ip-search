@@ -12,7 +12,7 @@ private slots:
     void rejectsPointToPointAndHostOnlySubnets();
     void validatesSubnetBoundaryAddresses();
     void aggregatesMultipleOpenPortsWithoutDuplicates();
-    void overlappingInterfacesShareOneHostPortProbe();
+    void overlappingInterfacesKeepDistinctHostKeys();
     void cancelsAnActiveSubnetScan();
 };
 
@@ -109,8 +109,16 @@ void SubnetScannerTest::aggregatesMultipleOpenPortsWithoutDuplicates()
     QCOMPARE(candidate.openPorts, QStringList({QStringLiteral("80"), QStringLiteral("554"), QStringLiteral("25001")}));
 }
 
-void SubnetScannerTest::overlappingInterfacesShareOneHostPortProbe()
+void SubnetScannerTest::overlappingInterfacesKeepDistinctHostKeys()
 {
+    const QString ethernet = SubnetScanner::hostIdentityKey(
+        QStringLiteral("192.0.2.55"), QStringLiteral("eth0"));
+    const QString wifi = SubnetScanner::hostIdentityKey(
+        QStringLiteral("192.0.2.55"), QStringLiteral("wlan0"));
+    QVERIFY(ethernet != wifi);
+    QCOMPARE(ethernet, SubnetScanner::hostIdentityKey(
+        QStringLiteral("192.0.2.55"), QStringLiteral("eth0")));
+
     const QString first = SubnetScanner::probeIdentityKey(QStringLiteral("192.0.2.55"), 554);
     const QString overlapping = SubnetScanner::probeIdentityKey(QStringLiteral("192.0.2.55"), 554);
     const QString differentPort = SubnetScanner::probeIdentityKey(QStringLiteral("192.0.2.55"), 80);
