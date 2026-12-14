@@ -467,7 +467,11 @@ QString inventoryIdentity(const DeviceRecord &d)
     }
     if (!d.onvifEndpoint.trimmed().isEmpty())
         return QStringLiteral("endpoint:") + d.onvifEndpoint.trimmed().toLower();
-    return QStringLiteral("id:") + (d.id.isEmpty() ? d.ipAddress : d.id);
+    if (!d.ipAddress.trimmed().isEmpty()) {
+        return QStringLiteral("ip:%1|%2")
+            .arg(d.interfaceName.trimmed(), d.ipAddress.trimmed());
+    }
+    return QStringLiteral("id:") + d.id;
 }
 }
 
@@ -3004,8 +3008,12 @@ void MainWindow::upsertDevice(DeviceRecord device)
             !unrelatedStrongIdentities && !incomingEndpoint.isEmpty() &&
             !existingEndpoint.isEmpty() &&
             incomingEndpoint.compare(existingEndpoint, Qt::CaseInsensitive) == 0;
-        const bool sameIpWithoutIdentityConflict = compatibleMac && !serialConflict &&
-            !unrelatedStrongIdentities && !device.ipAddress.trimmed().isEmpty() &&
+        const bool sameInterface = existing.interfaceName.trimmed().isEmpty() ||
+            device.interfaceName.trimmed().isEmpty() ||
+            existing.interfaceName.trimmed() == device.interfaceName.trimmed();
+        const bool sameIpWithoutIdentityConflict = sameInterface &&
+            compatibleMac && !serialConflict && !unrelatedStrongIdentities &&
+            !device.ipAddress.trimmed().isEmpty() &&
             existingIp.compare(device.ipAddress.trimmed(), Qt::CaseInsensitive) == 0;
         if (sameMacWithoutSerialConflict || sameEndpoint || sameSerial || sameIpWithoutIdentityConflict) {
             row = i;
