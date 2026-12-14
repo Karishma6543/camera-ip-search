@@ -9,6 +9,7 @@ private slots:
     void mergesScannerCandidateWithProtocolObservation();
     void matchesMacAfterAddressChanges();
     void doesNotMergeDifferentMacsAtSameAddress();
+    void doesNotMergeDifferentSerialsAtSameAddress();
     void doesNotMergeDifferentMacsWithSameEndpointOrSerial();
     void matchesStableOnvifEndpoint();
     void strongIdentityMatchesAfterAddressChange();
@@ -82,6 +83,22 @@ void DeviceIdentityTest::doesNotMergeDifferentMacsAtSameAddress()
     QVERIFY(DeviceIdentity::findMatchingKey(inventory, current).isEmpty());
 }
 
+
+void DeviceIdentityTest::doesNotMergeDifferentSerialsAtSameAddress()
+{
+    DeviceRecord previous;
+    previous.ipAddress = QStringLiteral("192.168.1.20");
+    previous.serialNumber = QStringLiteral("SERIAL-A");
+    previous.manufacturer = QStringLiteral("Example");
+    QHash<QString, DeviceRecord> inventory;
+    inventory.insert(QStringLiteral("id:192.168.1.20"), previous);
+
+    DeviceRecord current;
+    current.ipAddress = previous.ipAddress;
+    current.serialNumber = QStringLiteral("SERIAL-B");
+    current.manufacturer = previous.manufacturer;
+    QVERIFY(DeviceIdentity::findMatchingKey(inventory, current).isEmpty());
+}
 
 void DeviceIdentityTest::doesNotMergeDifferentMacsWithSameEndpointOrSerial()
 {
