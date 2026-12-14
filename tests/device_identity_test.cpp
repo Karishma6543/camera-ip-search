@@ -11,6 +11,7 @@ private slots:
     void doesNotMergeDifferentMacsAtSameAddress();
     void rejectsInvalidMacsAsStableIdentity();
     void rejectsPlaceholderSerialsAsStableIdentity();
+    void replacesInvalidMacAndPlaceholderSerialOnMerge();
     void doesNotMergeSameMacWithConflictingSerials();
     void doesNotMergeDifferentSerialsAtSameAddress();
     void doesNotMergeUnrelatedStrongIdentityTypesAtSameAddress();
@@ -135,6 +136,30 @@ void DeviceIdentityTest::rejectsPlaceholderSerialsAsStableIdentity()
     QHash<QString, DeviceRecord> inventory;
     inventory.insert(QStringLiteral("serial:example:unknown"), device);
     QVERIFY(DeviceIdentity::findMatchingKey(inventory, device).isEmpty());
+}
+
+void DeviceIdentityTest::replacesInvalidMacAndPlaceholderSerialOnMerge()
+{
+    DeviceRecord existing;
+    existing.id = QStringLiteral("192.168.1.20");
+    existing.ipAddress = QStringLiteral("192.168.1.20");
+    existing.macAddress = QStringLiteral("00:00:00:00:00:00");
+    existing.serialNumber = QStringLiteral("UNKNOWN");
+    existing.manufacturer = QStringLiteral("Example");
+    existing.userLabel = QStringLiteral("Front gate");
+
+    DeviceRecord observation;
+    observation.id = QStringLiteral("camera");
+    observation.ipAddress = existing.ipAddress;
+    observation.macAddress = QStringLiteral("00:11:22:33:44:55");
+    observation.serialNumber = QStringLiteral("SERIAL-1");
+    observation.manufacturer = QStringLiteral("Example");
+    observation.discoverySources << QStringLiteral("Project UDP 9988");
+
+    const DeviceRecord merged = DeviceIdentity::mergeObservations(existing, observation);
+    QCOMPARE(merged.macAddress, observation.macAddress);
+    QCOMPARE(merged.serialNumber, observation.serialNumber);
+    QCOMPARE(merged.userLabel, existing.userLabel);
 }
 
 void DeviceIdentityTest::doesNotMergeDifferentSerialsAtSameAddress()
