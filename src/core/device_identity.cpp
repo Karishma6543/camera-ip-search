@@ -176,6 +176,7 @@ DeviceRecord mergeObservations(const DeviceRecord &existing,
                                const DeviceRecord &observation)
 {
     DeviceRecord merged = existing;
+    const QString previousIpAddress = merged.ipAddress;
     if (merged.id.isEmpty()) merged.id = observation.id;
     if (merged.userLabel.isEmpty()) merged.userLabel = observation.userLabel;
 
@@ -203,6 +204,11 @@ DeviceRecord mergeObservations(const DeviceRecord &existing,
         merged.deviceServiceUrl = observation.deviceServiceUrl;
     const bool networkInterfacesUpdated =
         observation.discoverySources.contains(QStringLiteral("ONVIF GetNetworkInterfaces"));
+    const bool dnsUpdated =
+        observation.discoverySources.contains(QStringLiteral("ONVIF GetDNS"));
+    const bool addressChanged = verifiedObservation &&
+        !previousIpAddress.isEmpty() && !observation.ipAddress.isEmpty() &&
+        previousIpAddress != observation.ipAddress;
     if (networkInterfacesUpdated) {
         merged.networkSummary = observation.networkSummary;
         // An empty token is meaningful: the ONVIF response did not identify
@@ -222,9 +228,20 @@ DeviceRecord mergeObservations(const DeviceRecord &existing,
             merged.ipv4Gateway.clear();
             merged.ipv4DhcpEnabled = false;
         }
-    } else if (observation.discoverySources.contains(QStringLiteral("ONVIF GetDNS"))) {
-        merged.ipv4DnsServer = observation.ipv4DnsServer;
-    } else {
+    } else if (addressChanged) {
+        // A new IP without a fresh interface read-back must not inherit an
+        // old interface token or network profile from the previous address.
+        merged.networkSummary.clear();
+        merged.networkInterfaceToken.clear();
+        merged.interfaceName.clear();
+        merged.ipv4ConfigurationKnown = false;
+        merged.ipv4Address.clear();
+        merged.ipv4SubnetMask.clear();
+        merged.ipv4Gateway.clear();
+        merged.ipv4DhcpEnabled = false;
+        if (!dnsUpdated)
+            merged.ipv4DnsServer.clear();
+    } else if (!dnsUpdated) {
         if (merged.networkSummary.isEmpty()) merged.networkSummary = observation.networkSummary;
         if (merged.networkInterfaceToken.isEmpty()) merged.networkInterfaceToken = observation.networkInterfaceToken;
         if (merged.ipv4Address.isEmpty()) merged.ipv4Address = observation.ipv4Address;
@@ -236,6 +253,10 @@ DeviceRecord mergeObservations(const DeviceRecord &existing,
             merged.ipv4DhcpEnabled = observation.ipv4DhcpEnabled;
         }
     }
+    // A refresh may report both interface configuration and DNS. Apply DNS
+    // independently so the interface branch cannot mask a fresh GetDNS result.
+    if (dnsUpdated)
+        merged.ipv4DnsServer = observation.ipv4DnsServer;
     if (verifiedObservation && !observation.onvifEndpoint.isEmpty())
         merged.onvifEndpoint = observation.onvifEndpoint;
     if (verifiedObservation && !observation.interfaceName.isEmpty())
