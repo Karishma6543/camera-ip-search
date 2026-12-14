@@ -13,23 +13,23 @@ A cross-platform Qt 6 desktop utility for discovering IP cameras and other netwo
 | Language | C++20 | Desktop application and network/protocol logic |
 | Desktop UI | Qt 6 Widgets | Native cross-platform desktop interface and dialogs |
 | Networking | Qt Network | IPv4 interfaces, UDP discovery, TCP reachability and ONVIF HTTP/SOAP |
-| Data | SQLite via Qt SQL | Local device inventory, schema/integrity checks and operation history |
+| Data | App-private JSON via Qt `QSaveFile` | Saved device inventory and bounded operation history; credentials and session tokens are excluded |
 | Parsing | Qt XML plus bounded JSON parsing | ONVIF XML and Oxita Contract B discovery responses |
 | Build | CMake 3.21+ | Cross-platform configure, compile and install |
 | Tests | Qt Test / CTest and Python simulator fixtures | Unit, parser, loopback network, startup and deterministic protocol tests |
 | CI | GitHub Actions | Windows, Ubuntu and macOS build/test matrix, sanitizers and CodeQL |
 
-The desktop client is written in C++/Qt; it is not a Flutter application and does not currently require a hosted backend or cloud service. Discovery and supported camera operations run locally on the user's network. Device inventory and operation history are stored in a local SQLite database.
+The desktop client is written in C++/Qt; it is not a Flutter application and does not require a hosted backend or cloud service. Discovery and supported camera operations run locally on the user's network. Confirmed device inventory and operation history are stored as app-private JSON files using atomic file replacement; SQLite is not used.
 
 ## Live scan results versus saved inventory
 
 The device list is split into two independent workspaces:
 
-- **Live Scan Results** starts empty every time the application opens. SQLite history is never loaded into this table.
+- **Live Scan Results** starts empty every time the application opens. Historical saved inventory and operation history are not loaded into this table.
 - Starting **Discover cameras** clears the previous live set before ONVIF/Oxita/SSDP discovery begins. Only responses from the active run populate the live table. A later scan replaces that set, so a device that does not answer again disappears from the live view.
 - Starting **Scan subnet** also replaces the live set. Its TCP-only results are marked as unverified candidates and are not promoted to confirmed cameras merely because a port is open.
-- **Saved Inventory** contains persistent historical records, including devices from earlier scans and manual entries. Previously observed devices are labelled **Stale — historical**; manual entries show **Not verified** until a scan observes them. Neither state is proof of current reachability.
-- Saved records can be deleted individually or cleared entirely. The retention control supports Keep forever, 30 days, 90 days or 1 year; applying a finite policy asks for confirmation and deletes records whose last-seen timestamp is older than the selected period, or (for never-observed manual entries) whose creation timestamp is older than that period. The SQLite schema tracks creation time separately so unverified manual entries are covered too.
+- **Saved Inventory** contains confirmed devices observed in earlier scans. Manually added candidates remain in the active live session and are not persisted. Saved records are historical and are not proof of current reachability.
+- The current desktop UI does not yet provide per-record deletion, age-based retention, backup or restore. Local JSON files are stored in the application data folder; malformed existing files are preserved rather than silently replaced.
 - Discovery observations continue to update the corresponding saved record. Deleting or pruning a saved record does not remove a device from a live scan currently in progress.
 
 The two workspaces deliberately have different meanings: the live table answers “what did this scan find?”, while Saved Inventory answers “what has this application recorded before?”. Operation History remains a separate audit trail.
@@ -44,11 +44,12 @@ The two workspaces deliberately have different meanings: the live table answers 
 - Enriches compatible ONVIF devices using GetDeviceInformation, GetCapabilities, GetServices, GetNetworkInterfaces and GetDNS where the device responds and authentication succeeds.
 - Provides an opt-in local IPv4 TCP candidate scan across common management and device-service ports. Full scans are bounded to 4096 hosts; larger subnets use a 256-address window around the selected interface address. Results are **unverified candidates**, not confirmed cameras. The scanner does not identify devices solely from an open port.
 - Checks reachability using known/common TCP ports.
-- Supports manual device entry, local labels, CSV export and SQLite inventory persistence. SQLite integrity is checked before schema changes; invalid databases are not automatically overwritten.
-- Provides SQLite backup/validation and guarded restore with a pre-restore recovery snapshot; restore validates SQLite integrity, supported schema version, required tables and columns before replacing inventory.
-- Offers guarded ONVIF static IPv4, gateway, DHCP enable/disable and DNS workflows when matching ONVIF interface tokens and current device-service endpoints have been obtained. Sensitive writes revalidate camera serial, hardware ID or interface MAC immediately before sending; the post-address-change gateway write revalidates identity again at the new IP. Static IPv4 and gateway settings use ONVIF read-back verification. DHCP and DNS require post-write read-back, including explicit GetDNS FromDHCP-mode verification; DHCP address changes can require rediscovery. Single and bulk static IPv4 writes run live conflict preflight on the selected interface; Unknown blocks the write. Bulk assignments apply one camera at a time and record each result. There is no automatic rollback.
+- Provides manual RTSP/RTSPS live preview through Qt Multimedia. The operator supplies the model-specific stream path; credentials are session-only. This is not recording or VMS functionality.
+- Supports temporary manual IP candidates, local labels, CSV export and app-private JSON persistence for confirmed devices and operation history. Writes use `QSaveFile`; malformed or unknown-format existing files are preserved rather than overwritten.
+- Inventory backup/restore and versioned schema migration are not implemented in this build.
+- Offers guarded ONVIF static IPv4, gateway, DHCP enable/disable and DNS workflows when matching ONVIF interface tokens and current device-service endpoints have been obtained. Sensitive writes revalidate a valid unicast MAC address or a confirmed manufacturer/serial-number pair immediately before sending; hardware ID alone is not accepted as a unique identity; the post-address-change gateway write revalidates identity again at the new IP. Static IPv4 and gateway settings use ONVIF read-back verification. DHCP and DNS require post-write read-back, including explicit GetDNS FromDHCP-mode verification; DHCP address changes can require rediscovery. Single and bulk static IPv4 writes run live conflict preflight on the selected interface; Unknown blocks the write. Bulk assignments apply one camera at a time and record each result. There is no automatic rollback.
 - Provides ONVIF reboot requests with response validation and explicit confirmation. A successful response means the request was accepted, not proof that the device completed rebooting.
-- Implements ONVIF HTTP authentication challenge handling and WS-Security UsernameToken PasswordDigest with session-only credentials. Credentials are not intentionally saved in SQLite or application settings.
+- Implements ONVIF HTTP authentication challenge handling and WS-Security UsernameToken PasswordDigest with session-only credentials. Credentials are session-only and are not persisted.
 - Provides local Operation History and user-confirmed diagnostic text export. Diagnostics can contain local network details and must be reviewed before sharing.
 - Includes a local Contract B/limited ONVIF simulator and deterministic fixture tests; see [Simulator and integration testing](docs/simulator-and-integration-testing.md).
 - Keeps activation, firmware flashing, NVR management, general-purpose bulk provisioning and unsupported vendor operations unavailable rather than simulating success. Bulk support is currently limited to static IPv4 network assignments.
@@ -73,7 +74,7 @@ The [compatibility matrix](docs/compatibility-matrix.md) is the source of truth 
 
 ## Build
 
-Requirements: CMake 3.21+, a C++20 compiler and Qt 6.5+ with Widgets, Network, Sql, Xml and WebEngineWidgets. Qt Test is required only when tests are enabled. Qt WebEngine adds a substantial runtime dependency; package and distribute its required libraries, resources and third-party license notices.
+Requirements: CMake 3.21+, a C++20 compiler and Qt 6.5+ with Widgets, Network, Xml, WebEngineWidgets and Multimedia. Qt Test is required only when tests are enabled. Qt WebEngine adds a substantial runtime dependency; package and distribute its required libraries, resources and third-party license notices.
 
 Production-style build without test dependencies:
 
@@ -94,7 +95,7 @@ ctest --test-dir build --build-config Debug --output-on-failure
 
 The detailed, maintained checklist is [Implementation roadmap](docs/implementation-roadmap.md) and the release gate is [Production readiness](docs/production-readiness.md). The highest-priority open work is:
 
-1. **Validate the new live/history separation.** The UI now has independent Live Scan Results and Saved Inventory workspaces, fresh discovery and subnet scans replace the live set, and saved records have deletion and retention controls. Add stress/repeated-scan and UI acceptance coverage before release.
+1. **Complete local inventory lifecycle controls.** Live Scan Results and Saved Inventory are separate, fresh scans replace the live set, and confirmed devices/history are persisted in app-private JSON. Add deletion, retention, backup/restore, versioning and user-visible recovery controls, with UI and failure-path tests.
 2. **Complete discovery integration validation.** Add full DiscoveryService tests for interface selection, multiple NICs, multicast/broadcast delivery, duplicate responses, timeouts, cancellation races and enrichment. Validate Windows/macOS/Linux behavior on physical Ethernet and Wi-Fi networks, including VLANs and firewalls.
 3. **Expand UI and scanner acceptance coverage.** Test every workspace, filters, dialogs, CSV export, empty/error states, repeated scans, large inventories, full-subnet/window selection, cancellation and false-positive handling.
 4. **Validate real cameras.** Test exact CP PLUS and Prama models (and additional target vendors) with model, hardware revision, firmware, account role and network topology recorded in the compatibility matrix. Simulator and CI results are not hardware evidence.
