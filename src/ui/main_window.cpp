@@ -422,9 +422,8 @@ DeviceRecord deviceFromJson(const QJsonObject &o)
 }
 QString inventoryIdentity(const DeviceRecord &d)
 {
-    QString mac = d.macAddress.trimmed().toUpper();
-    mac.remove(QRegularExpression(QStringLiteral("[^0-9A-F]")));
-    if (mac.size() == 12)
+    const QString mac = DeviceIdentity::normalizeMacAddress(d.macAddress);
+    if (!mac.isEmpty())
         return QStringLiteral("mac:") + mac;
 
     const QString serial = d.serialNumber.trimmed().toLower();
