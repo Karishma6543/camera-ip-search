@@ -97,7 +97,7 @@ For live view:
 - **Reachable / Unreachable:** a TCP reachability result, not a complete health check.
 - **Verified / High / Probable / Unverified:** confidence in classification based on available evidence, not vendor certification.
 - **Activated / Not activated / Unknown:** activation is shown only when an authoritative source provides enough evidence. Opening the web page does not set activation to verified.
-- **All active IPv4 interfaces:** discovery attempts on eligible active adapters; it does not mean every VLAN or routed subnet is scanned.
+- The interface selector scopes explicit Scan subnet and interface-bound operations. Main Discover always uses all eligible active IPv4 adapters; it does not mean every VLAN or routed subnet is scanned.
 
 ## 7. Not available in this release
 
