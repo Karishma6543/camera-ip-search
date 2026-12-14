@@ -127,8 +127,7 @@ QString findMatchingKey(const QHash<QString, DeviceRecord> &devices,
         const DeviceRecord &known = it.value();
         if (!sameNonEmpty(ip, known.ipAddress))
             continue;
-        const bool sameInterface = known.interfaceName.trimmed().isEmpty() ||
-            observation.interfaceName.trimmed().isEmpty() ||
+        const bool sameInterface =
             known.interfaceName.trimmed() == observation.interfaceName.trimmed();
         if (!sameInterface)
             continue;
