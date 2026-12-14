@@ -32,6 +32,7 @@ public:
     bool start(const QVector<InterfaceTarget> &targets, quint32 maxHosts = 1024,
                bool includeDeepScan = true);
     static QString probeIdentityKey(const QString &ipv4Address, quint16 port);
+    static QString hostIdentityKey(const QString &ipv4Address, const QString &interfaceName);
     static bool isUsableSubnet(const QNetworkAddressEntry &entry);
     // Adds a discovered TCP port once; useful when several probes identify one host.
     static bool appendOpenPort(DeviceRecord &device, quint16 port);
