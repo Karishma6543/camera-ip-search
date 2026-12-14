@@ -67,7 +67,7 @@ Discovery is local-link IPv4 only; multicast and limited broadcast do not cross 
 - A successful new-address check followed by a failed gateway stage is reported as a partial outcome with recovery guidance; automatic rollback is not guaranteed.
 - Batch operations require stable device identity, duplicate detection, explicit target results and preflight before execution.
 - Firmware candidate checks are not signature verification. Firmware flashing remains unavailable.
-- No undocumented vendor commands are guessed. ONVIF reboot is implemented with response validation; activation/password changes, firmware updates, stream preview/snapshot, imaging/PTZ, event management and NVR operations remain unavailable unless a verified adapter implements them. Factory reset request code is present but the UI control remains disabled pending hardware validation.
+- No undocumented vendor commands are guessed. ONVIF reboot is implemented with response validation; universal activation/password changes, firmware updates, snapshot export, imaging/PTZ, event management and NVR operations remain unavailable unless a verified adapter implements them. Manual RTSP/RTSPS preview is implemented, but physical stream/codec interoperability remains unverified. Factory reset request code is present but the UI control remains disabled pending hardware validation.
 
 ## Reliability and security
 
