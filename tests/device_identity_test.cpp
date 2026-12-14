@@ -12,6 +12,8 @@ private slots:
     void rejectsInvalidMacsAsStableIdentity();
     void rejectsPlaceholderSerialsAsStableIdentity();
     void replacesInvalidMacAndPlaceholderSerialOnMerge();
+    void updatesDnsWhenNetworkAndDnsSourcesArriveTogether();
+    void clearsStaleNetworkProfileAfterVerifiedIpChange();
     void doesNotMergeSameMacWithConflictingSerials();
     void doesNotMergeSameMacWithConflictingSerialsWhenManufacturerUnknown();
     void doesNotMergeDifferentSerialsAtSameAddress();
@@ -177,6 +179,53 @@ void DeviceIdentityTest::replacesInvalidMacAndPlaceholderSerialOnMerge()
     QCOMPARE(merged.macAddress, observation.macAddress);
     QCOMPARE(merged.serialNumber, observation.serialNumber);
     QCOMPARE(merged.userLabel, existing.userLabel);
+}
+
+void DeviceIdentityTest::updatesDnsWhenNetworkAndDnsSourcesArriveTogether()
+{
+    DeviceRecord existing;
+    existing.ipAddress = QStringLiteral("192.168.1.20");
+    existing.macAddress = QStringLiteral("00:11:22:33:44:55");
+    existing.ipv4DnsServer = QStringLiteral("1.1.1.1");
+    existing.ipv4ConfigurationKnown = true;
+
+    DeviceRecord observation = existing;
+    observation.ipv4DnsServer = QStringLiteral("8.8.8.8");
+    observation.discoverySources << QStringLiteral("ONVIF GetNetworkInterfaces")
+                                 << QStringLiteral("ONVIF GetDNS");
+    const DeviceRecord merged = DeviceIdentity::mergeObservations(existing, observation);
+    QCOMPARE(merged.ipv4DnsServer, QStringLiteral("8.8.8.8"));
+}
+
+void DeviceIdentityTest::clearsStaleNetworkProfileAfterVerifiedIpChange()
+{
+    DeviceRecord existing;
+    existing.ipAddress = QStringLiteral("192.168.1.20");
+    existing.macAddress = QStringLiteral("00:11:22:33:44:55");
+    existing.deviceServiceUrl = QStringLiteral("http://192.168.1.20/onvif/device_service");
+    existing.networkInterfaceToken = QStringLiteral("if0");
+    existing.networkSummary = QStringLiteral("192.168.1.20/24");
+    existing.ipv4ConfigurationKnown = true;
+    existing.ipv4Address = existing.ipAddress;
+    existing.ipv4SubnetMask = QStringLiteral("255.255.255.0");
+    existing.ipv4Gateway = QStringLiteral("192.168.1.1");
+    existing.ipv4DnsServer = QStringLiteral("8.8.8.8");
+
+    DeviceRecord observation;
+    observation.ipAddress = QStringLiteral("192.168.1.30");
+    observation.macAddress = existing.macAddress;
+    observation.deviceServiceUrl = QStringLiteral("http://192.168.1.30/onvif/device_service");
+    observation.discoverySources << QStringLiteral("ONVIF WS-Discovery");
+
+    const DeviceRecord merged = DeviceIdentity::mergeObservations(existing, observation);
+    QCOMPARE(merged.ipAddress, QStringLiteral("192.168.1.30"));
+    QCOMPARE(merged.deviceServiceUrl, observation.deviceServiceUrl);
+    QVERIFY(merged.networkInterfaceToken.isEmpty());
+    QVERIFY(!merged.ipv4ConfigurationKnown);
+    QVERIFY(merged.ipv4Address.isEmpty());
+    QVERIFY(merged.ipv4SubnetMask.isEmpty());
+    QVERIFY(merged.ipv4Gateway.isEmpty());
+    QVERIFY(merged.ipv4DnsServer.isEmpty());
 }
 
 void DeviceIdentityTest::doesNotMergeDifferentSerialsAtSameAddress()
