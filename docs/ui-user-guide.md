@@ -5,10 +5,10 @@ This guide describes controls wired into the current desktop source. A visible d
 ## 1. Discover devices
 
 1. Open the application.
-2. Choose **All active IPv4 interfaces** or a specific Ethernet/Wi-Fi adapter. Discovery can use all eligible active interfaces; subnet scanning uses the selected interface.
-3. Click **Discover cameras** for ONVIF WS-Discovery, Oxita Contract B UDP discovery and SSDP/UPnP. While active, the button becomes **Cancel discovery**.
+2. **Discover cameras** always uses all eligible active IPv4 interfaces. The interface selector is used by the explicit **Scan subnet** action and interface-scoped network operations.
+3. Click **Discover cameras** for ONVIF WS-Discovery, Oxita Contract B UDP discovery, SSDP/UPnP and a fast TCP sweep of up to 512 hosts per eligible active subnet. The primary action uses only priority ports; it does not run the deep-port phase. While active, the button becomes **Stop scan**.
 4. Results appear in **Live Scan Results**. A new discovery run replaces the previous live result set.
-5. If a device does not answer protocol discovery, use **Scan subnet**. Review the selected interface, scope and host count before starting. This is a bounded TCP scan; results are unverified candidates, not confirmed cameras.
+5. If a device does not answer protocol discovery or the fast sweep, select its connected adapter and use **Scan subnet**. Review the interface, scope and host count before starting. This runs the broader fast-plus-deep TCP port set over a maximum 1,024-host window; results are unverified candidates, not confirmed cameras.
 
 Discovery is local-link IPv4. It does not automatically cross routers or VLANs. An open TCP port does not prove that a host is a camera or supports ONVIF.
 
@@ -27,7 +27,7 @@ Discovery is local-link IPv4. It does not automatically cross routers or VLANs. 
 | **Help** | Opens in-app guidance about discovery and safe network operations. |
 | **Settings** | Shows the application version, selected scan interface and local application-data folder. The folder contains saved-inventory.json and operation-history.json when those stores have been created. |
 | **Search** | Filters the live result table by available device fields such as IP, name, MAC, model and serial. |
-| **Network interface selector** | Selects the active interface(s) used for discovery. A specific interface is required for subnet scans and interface-scoped network actions. |
+| **Network interface selector** | The primary Discover action always scans all eligible active IPv4 adapters. This selector chooses the single interface used by Scan subnet and interface-scoped network actions. |
 | **Device type filter** | Filters evidence-based classifications such as Camera, NVR, Router, Switch, Printer, Computer and Unknown. A Probable classification is not a verified identity. |
 | **Manufacturer filter** | Filters by the manufacturer/discovery evidence shown by the application; it is not a vendor certification. |
 | **Status filter** | Filters current reachability/activation evidence. Unknown means the app has not confirmed that state. |
@@ -35,8 +35,8 @@ Discovery is local-link IPv4. It does not automatically cross routers or VLANs. 
 | **Export CSV** | Exports the current live result set. Review the CSV before sharing it because it can contain local network and device identifiers. |
 | **Rename** | Sets a local friendly label for the selected discovered device; it does not rename the camera itself. |
 | **Check reachability** | Tests selected/checked devices, or the current displayed set when none are selected. It can be cancelled while running. |
-| **Scan subnet** | Runs a bounded TCP candidate scan on the selected IPv4 interface. |
-| **Discover cameras** | Runs ONVIF, Oxita Contract B and SSDP/UPnP discovery. |
+| **Scan subnet** | Runs the broader fast-plus-deep TCP candidate scan on the selected IPv4 interface, up to a 1,024-host window. |
+| **Discover cameras** | Runs ONVIF, Oxita Contract B and SSDP/UPnP discovery plus the fast TCP sweep across all eligible active IPv4 subnets. |
 
 ## 4. Device workspace
 
