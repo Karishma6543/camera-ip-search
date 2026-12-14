@@ -26,7 +26,7 @@ Checkboxes distinguish code present from validation evidence. A checked implemen
 - [x] ONVIF WS-Discovery probe and ProbeMatch parser.
 - [x] Project UDP 9988 Contract B discovery codec.
 - [x] Fast priority-port TCP sweep of up to 512 hosts per eligible active subnet during Discover; explicit Scan subnet runs fast plus deep ports over a 1,024-host window.
-- [x] Allow ONVIF, Oxita and SSDP discovery across all active IPv4 interfaces or one selected interface.
+- [x] Run primary ONVIF, Oxita and SSDP discovery across all eligible active IPv4 interfaces; use the selected adapter for explicit subnet scans and interface-scoped operations.
 - [x] SSDP/UPnP M-SEARCH discovery with bounded response parsing; LOCATION URLs are not fetched.
 - [x] Basic duplicate merging and discovery provenance.
 - [x] Add unit tests for invalid interfaces, IPv4 mask/prefix mismatch and unusable /31-/32 scan ranges.
