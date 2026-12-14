@@ -1,4 +1,5 @@
 #include "initialization_engine.h"
+#include "core/device_identity.h"
 
 namespace {
 bool known(const QString &value) {
