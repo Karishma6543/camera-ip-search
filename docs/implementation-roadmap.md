@@ -25,7 +25,7 @@ Checkboxes distinguish code present from validation evidence. A checked implemen
 ## Milestone 2 — Discovery
 - [x] ONVIF WS-Discovery probe and ProbeMatch parser.
 - [x] Project UDP 9988 Contract B discovery codec.
-- [x] Opt-in IPv4 TCP candidate scanner across common camera, management, printer and computer ports; user can choose full scans up to 4096 hosts or a 256-address window on larger subnets.
+- [x] Fast priority-port TCP sweep of up to 512 hosts per eligible active subnet during Discover; explicit Scan subnet runs fast plus deep ports over a 1,024-host window.
 - [x] Allow ONVIF, Oxita and SSDP discovery across all active IPv4 interfaces or one selected interface.
 - [x] SSDP/UPnP M-SEARCH discovery with bounded response parsing; LOCATION URLs are not fetched.
 - [x] Basic duplicate merging and discovery provenance.
