@@ -74,7 +74,7 @@ The [compatibility matrix](docs/compatibility-matrix.md) is the source of truth 
 
 ## Build
 
-Requirements: CMake 3.21+, a C++20 compiler and Qt 6.5+ with Widgets, Network, Xml, WebEngineWidgets and Multimedia. Qt Test is required only when tests are enabled. Qt WebEngine adds a substantial runtime dependency; package and distribute its required libraries, resources and third-party license notices.
+Requirements: CMake 3.21+, a C++20 compiler and Qt 6.5+ with Widgets, Network, Xml, WebEngineWidgets, Multimedia and MultimediaWidgets. Qt Test is required only when tests are enabled. Qt WebEngine adds a substantial runtime dependency; package and distribute its required libraries, resources and third-party license notices.
 
 Production-style build without test dependencies:
 
