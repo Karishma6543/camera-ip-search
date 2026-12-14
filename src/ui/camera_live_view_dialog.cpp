@@ -17,10 +17,10 @@ QString CameraLiveViewDialog::redactPlaybackError(const QString &message)
 {
     QString safe = message;
     static const QRegularExpression userInfo(
-        QStringLiteral(R"((rtsp(?:s)?://)[^/\\s@]+@)"),
+        QStringLiteral(R"((rtsp(?:s)?://)[^/\s@]+@)"),
         QRegularExpression::CaseInsensitiveOption);
-    static const QRegularExpression query(QStringLiteral(R"(\\?[^#\\s]*)"));
-    safe.replace(userInfo, QStringLiteral(R"(\\1[REDACTED]@)"));
+    static const QRegularExpression query(QStringLiteral(R"(\?[^#\s]*)"));
+    safe.replace(userInfo, QStringLiteral(R"(\1[REDACTED]@)"));
     safe.replace(query, QStringLiteral("?[REDACTED]"));
     return safe;
 }
