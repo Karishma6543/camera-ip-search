@@ -10,6 +10,7 @@ private slots:
     void matchesMacAfterAddressChanges();
     void doesNotMergeDifferentMacsAtSameAddress();
     void rejectsInvalidMacsAsStableIdentity();
+    void rejectsPlaceholderSerialsAsStableIdentity();
     void doesNotMergeSameMacWithConflictingSerials();
     void doesNotMergeDifferentSerialsAtSameAddress();
     void doesNotMergeUnrelatedStrongIdentityTypesAtSameAddress();
@@ -121,6 +122,19 @@ void DeviceIdentityTest::doesNotMergeSameMacWithConflictingSerials()
     current.serialNumber = QStringLiteral("SERIAL-B");
     QVERIFY(DeviceIdentity::findMatchingKey(inventory, current).isEmpty());
     QVERIFY(!DeviceIdentity::hasStrongMatch(previous, current));
+}
+
+void DeviceIdentityTest::rejectsPlaceholderSerialsAsStableIdentity()
+{
+    DeviceRecord device;
+    device.serialNumber = QStringLiteral("UNKNOWN");
+    device.manufacturer = QStringLiteral("Example");
+    QVERIFY(!DeviceIdentity::hasStableIdentity(device));
+    QVERIFY(!DeviceIdentity::hasStrongMatch(device, device));
+
+    QHash<QString, DeviceRecord> inventory;
+    inventory.insert(QStringLiteral("serial:example:unknown"), device);
+    QVERIFY(DeviceIdentity::findMatchingKey(inventory, device).isEmpty());
 }
 
 void DeviceIdentityTest::doesNotMergeDifferentSerialsAtSameAddress()
