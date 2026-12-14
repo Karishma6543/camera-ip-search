@@ -187,7 +187,9 @@ DeviceRecord mergeObservations(const DeviceRecord &existing,
     const bool verifiedObservation = !observation.isCandidate && hasProtocolEvidence;
     if (verifiedObservation && !observation.ipAddress.trimmed().isEmpty())
         merged.ipAddress = observation.ipAddress;
-    if (merged.macAddress.isEmpty()) merged.macAddress = observation.macAddress;
+    if (normalizedMac(merged.macAddress).isEmpty() &&
+        !normalizedMac(observation.macAddress).isEmpty())
+        merged.macAddress = observation.macAddress;
     if (!isKnownValue(merged.manufacturer) && isKnownValue(observation.manufacturer))
         merged.manufacturer = observation.manufacturer;
     if (!isKnownValue(merged.model) && isKnownValue(observation.model))
@@ -195,7 +197,8 @@ DeviceRecord mergeObservations(const DeviceRecord &existing,
     if (verifiedObservation && !observation.firmwareVersion.isEmpty())
         merged.firmwareVersion = observation.firmwareVersion;
     if (merged.hardwareId.isEmpty()) merged.hardwareId = observation.hardwareId;
-    if (merged.serialNumber.isEmpty()) merged.serialNumber = observation.serialNumber;
+    if (!isKnownValue(merged.serialNumber) && isKnownValue(observation.serialNumber))
+        merged.serialNumber = observation.serialNumber;
     if (verifiedObservation && !observation.deviceServiceUrl.isEmpty())
         merged.deviceServiceUrl = observation.deviceServiceUrl;
     const bool networkInterfacesUpdated =
