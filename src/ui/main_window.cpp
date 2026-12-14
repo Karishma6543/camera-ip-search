@@ -422,11 +422,22 @@ DeviceRecord deviceFromJson(const QJsonObject &o)
 }
 QString inventoryIdentity(const DeviceRecord &d)
 {
-    if(!d.macAddress.trimmed().isEmpty()) return "mac:"+d.macAddress.trimmed().toUpper();
-    if(!d.serialNumber.trimmed().isEmpty()&&!d.manufacturer.trimmed().isEmpty())
-        return "serial:"+d.manufacturer.trimmed().toLower()+":"+d.serialNumber.trimmed().toLower();
-    if(!d.onvifEndpoint.trimmed().isEmpty()) return "endpoint:"+d.onvifEndpoint.trimmed().toLower();
-    return "id:"+(d.id.isEmpty()?d.ipAddress:d.id);
+    QString mac = d.macAddress.trimmed().toUpper();
+    mac.remove(QRegularExpression(QStringLiteral("[^0-9A-F]")));
+    if (mac.size() == 12)
+        return QStringLiteral("mac:") + mac;
+
+    const QString serial = d.serialNumber.trimmed().toLower();
+    const QString manufacturer = d.manufacturer.trimmed().toLower();
+    if (!serial.isEmpty() && !manufacturer.isEmpty() &&
+        manufacturer != QStringLiteral("unknown") &&
+        manufacturer != QStringLiteral("n/a") &&
+        !manufacturer.contains(QStringLiteral("unknown"))) {
+        return QStringLiteral("serial:") + manufacturer + QLatin1Char(':') + serial;
+    }
+    if (!d.onvifEndpoint.trimmed().isEmpty())
+        return QStringLiteral("endpoint:") + d.onvifEndpoint.trimmed().toLower();
+    return QStringLiteral("id:") + (d.id.isEmpty() ? d.ipAddress : d.id);
 }
 }
 
@@ -2423,10 +2434,27 @@ void MainWindow::saveInventoryRecord(const DeviceRecord &device)
 {
     if(device.ipAddress.trimmed().isEmpty() || device.isCandidate ||
        device.discoverySources.contains(QStringLiteral("Manual"))) return;
-    const QString key=inventoryIdentity(device);int match=-1;
-    for(int i=0;i<savedInventory_.size();++i)if(inventoryIdentity(savedInventory_.at(i))==key){match=i;break;}
-    DeviceRecord safe=device;safe.networkInterfaceToken.clear();safe.reachabilityStatus=QStringLiteral("Not checked");safe.reachabilityCheckedAt.clear();
-    if(match>=0)savedInventory_[match]=safe;else savedInventory_.push_back(safe);
+    QHash<QString, DeviceRecord> existingInventory;
+    for (const DeviceRecord &saved : savedInventory_)
+        existingInventory.insert(inventoryIdentity(saved), saved);
+    const QString matchedIdentity = DeviceIdentity::findMatchingKey(existingInventory, device);
+    int match = -1;
+    if (!matchedIdentity.isEmpty()) {
+        for (int i = 0; i < savedInventory_.size(); ++i) {
+            if (inventoryIdentity(savedInventory_.at(i)) == matchedIdentity) {
+                match = i;
+                break;
+            }
+        }
+    }
+    DeviceRecord safe = device;
+    if (match >= 0 && safe.userLabel.trimmed().isEmpty())
+        safe.userLabel = savedInventory_.at(match).userLabel;
+    safe.networkInterfaceToken.clear();
+    safe.reachabilityStatus = QStringLiteral("Not checked");
+    safe.reachabilityCheckedAt.clear();
+    if (match >= 0) savedInventory_[match] = safe;
+    else savedInventory_.push_back(safe);
     QJsonArray entries;for(const auto &item:savedInventory_)entries.append(deviceToJson(item));
     if(!writeLocalArray(QStringLiteral("saved-inventory.json"),entries))qWarning()<<"Could not persist saved camera inventory";
     if(savedInventoryTable_){const int row=match>=0?match:savedInventoryTable_->rowCount();if(match<0)savedInventoryTable_->insertRow(row);const QStringList cells{safe.ipAddress,safe.userLabel,safe.manufacturer,safe.model,safe.macAddress,safe.serialNumber,safe.lastSeenAt};for(int col=0;col<cells.size();++col)savedInventoryTable_->setItem(row,col,new QTableWidgetItem(cells.at(col)));}
