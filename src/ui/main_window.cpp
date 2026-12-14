@@ -423,11 +423,18 @@ DeviceRecord deviceFromJson(const QJsonObject &o)
 QString inventoryIdentity(const DeviceRecord &d)
 {
     const QString mac = DeviceIdentity::normalizeMacAddress(d.macAddress);
-    if (!mac.isEmpty())
-        return QStringLiteral("mac:") + mac;
-
     const QString serial = d.serialNumber.trimmed().toLower();
     const QString manufacturer = d.manufacturer.trimmed().toLower();
+    if (!mac.isEmpty()) {
+        const bool knownSerial = !serial.isEmpty() && !manufacturer.isEmpty() &&
+            manufacturer != QStringLiteral("unknown") &&
+            manufacturer != QStringLiteral("n/a") &&
+            !manufacturer.contains(QStringLiteral("unknown")) &&
+            !manufacturer.contains(QStringLiteral("unverified"));
+        return QStringLiteral("mac:") + mac +
+            (knownSerial ? QStringLiteral("|serial:") + manufacturer + QLatin1Char(':') + serial
+                         : QString());
+    }
     if (!serial.isEmpty() && !manufacturer.isEmpty() &&
         manufacturer != QStringLiteral("unknown") &&
         manufacturer != QStringLiteral("n/a") &&
