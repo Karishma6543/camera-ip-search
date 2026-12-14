@@ -1125,7 +1125,7 @@ void MainWindowSmokeTest::sendsAndVerifiesOnvifFactoryResetRequest()
                     responseBody = QByteArrayLiteral(
                         "<s:Envelope xmlns:s='http://www.w3.org/2003/05/soap-envelope' "
                         "xmlns:tds='http://www.onvif.org/ver10/device/wsdl'><s:Body>"
-                        "<tds:GetDeviceInformationResponse><tds:SerialNumber>factory-reset-serial</tds:SerialNumber>"
+                        "<tds:GetDeviceInformationResponse><tds:Manufacturer>Test Vendor</tds:Manufacturer><tds:SerialNumber>factory-reset-serial</tds:SerialNumber>"
                         "<tds:HardwareId>factory-reset-hardware</tds:HardwareId>"
                         "</tds:GetDeviceInformationResponse></s:Body></s:Envelope>");
                 } else if (body.contains("SetSystemFactoryDefault") &&
@@ -1160,6 +1160,7 @@ void MainWindowSmokeTest::sendsAndVerifiesOnvifFactoryResetRequest()
     DeviceRecord device;
     device.ipAddress = QStringLiteral("127.0.0.1");
     device.deviceServiceUrl = QStringLiteral("http://127.0.0.1:%1/onvif/device_service").arg(camera.serverPort());
+    device.manufacturer = QStringLiteral("Test Vendor");
     device.serialNumber = QStringLiteral("factory-reset-serial");
     device.hardwareId = QStringLiteral("factory-reset-hardware");
     device.onvifEndpoint = QStringLiteral("urn:uuid:factory-reset-test");
