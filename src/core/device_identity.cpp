@@ -41,6 +41,16 @@ bool isKnownValue(const QString &value)
            !normalized.contains(QStringLiteral("unverified"));
 }
 
+bool conflictingSerialIdentity(const DeviceRecord &left, const DeviceRecord &right)
+{
+    return !left.serialNumber.trimmed().isEmpty() &&
+           !right.serialNumber.trimmed().isEmpty() &&
+           isKnownValue(left.manufacturer) &&
+           isKnownValue(right.manufacturer) &&
+           (!sameNonEmpty(left.serialNumber, right.serialNumber) ||
+            !sameNonEmpty(left.manufacturer, right.manufacturer));
+}
+
 void appendUnique(QStringList &target, const QStringList &incoming)
 {
     for (const QString &value : incoming) {
@@ -85,13 +95,15 @@ QString findMatchingKey(const QHash<QString, DeviceRecord> &devices,
     // Strong identifiers take precedence over the transient network address.
     for (auto it = devices.cbegin(); it != devices.cend(); ++it) {
         const DeviceRecord &known = it.value();
-        if (!mac.isEmpty() && mac == normalizedMac(known.macAddress))
+        if (!mac.isEmpty() && mac == normalizedMac(known.macAddress) &&
+            !conflictingSerialIdentity(observation, known))
             return it.key();
     }
     if (!endpoint.isEmpty()) {
         for (auto it = devices.cbegin(); it != devices.cend(); ++it)
             if (sameNonEmpty(endpoint, it.value().onvifEndpoint) &&
-                !conflictingMacs(mac, it.value().macAddress))
+                !conflictingMacs(mac, it.value().macAddress) &&
+                !conflictingSerialIdentity(observation, it.value()))
                 return it.key();
     }
     if (!serial.isEmpty() && isKnownValue(manufacturer)) {
@@ -116,12 +128,7 @@ QString findMatchingKey(const QHash<QString, DeviceRecord> &devices,
         if (!mac.isEmpty() && !knownMac.isEmpty() && mac != knownMac)
             continue;
 
-        const bool conflictingSerials =
-            !serial.isEmpty() && !known.serialNumber.trimmed().isEmpty() &&
-            isKnownValue(manufacturer) && isKnownValue(known.manufacturer) &&
-            (!sameNonEmpty(serial, known.serialNumber) ||
-             !sameNonEmpty(manufacturer, known.manufacturer));
-        if (conflictingSerials)
+        if (conflictingSerialIdentity(observation, known))
             continue;
 
         const bool knownHasStrongIdentity = !knownMac.isEmpty() ||
@@ -141,10 +148,21 @@ bool hasStrongMatch(const DeviceRecord &expected, const DeviceRecord &observatio
 {
     const QString expectedMac = normalizedMac(expected.macAddress);
     const QString observedMac = normalizedMac(observation.macAddress);
-    if (!expectedMac.isEmpty() && !observedMac.isEmpty() && expectedMac == observedMac)
-        return true;
-    if (conflictingMacs(expected.macAddress, observation.macAddress))
+    if (conflictingMacs(expected.macAddress, observation.macAddress) ||
+        conflictingSerialIdentity(expected, observation))
         return false;
+
+    const bool expectedHasSerialIdentity =
+        !expected.serialNumber.trimmed().isEmpty() && isKnownValue(expected.manufacturer);
+    if (expectedHasSerialIdentity &&
+        (!sameNonEmpty(expected.serialNumber, observation.serialNumber) ||
+         !isKnownValue(observation.manufacturer) ||
+         !sameNonEmpty(expected.manufacturer, observation.manufacturer)))
+        return false;
+
+    if (!expectedMac.isEmpty())
+        return !observedMac.isEmpty() && expectedMac == observedMac;
+
     // Endpoint references aid rediscovery but are not unique enough to
     // authorize a sensitive network write.
     return sameNonEmpty(expected.serialNumber, observation.serialNumber) &&
