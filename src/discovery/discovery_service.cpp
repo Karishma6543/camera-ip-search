@@ -310,8 +310,7 @@ void DiscoveryService::mergeAndEmit(DeviceRecord device)
         return;
     }
 
-    key = !device.macAddress.isEmpty() ? device.macAddress
-        : (!device.ipAddress.isEmpty() ? device.ipAddress : device.onvifEndpoint);
+    key = storageKeyForDevice(device);
     if (key.isEmpty()) return;
     devices_.insert(key, device);
     emit deviceFound(device);
@@ -321,12 +320,7 @@ void DiscoveryService::mergeAndEmit(DeviceRecord device)
 
 QString DiscoveryService::storageKeyForDevice(const DeviceRecord &device) const
 {
-    const QString existingKey = DeviceIdentity::findMatchingKey(devices_, device);
-    if (!existingKey.isEmpty())
-        return existingKey;
-    if (!device.macAddress.isEmpty()) return device.macAddress;
-    if (!device.ipAddress.isEmpty()) return device.ipAddress;
-    return device.onvifEndpoint;
+    return DeviceIdentity::storageKeyFor(devices_, device);
 }
 
 void DiscoveryService::cancelEnrichmentRequests()
