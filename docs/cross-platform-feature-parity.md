@@ -21,12 +21,12 @@ This document is the cross-platform acceptance checklist for the desktop Qt appl
 | Reboot | Implemented | Implemented | Fresh identity check; accepted request is not proof reboot completed |
 | Factory reset | Disabled pending model validation | Disabled pending model validation | Intentionally unavailable until exact model/firmware acceptance tests |
 | Camera web interface / initialization | Embedded Qt browser; HTTP(S) endpoint probe across common and observed ports; post-setup identity rediscovery | Guided system-browser setup; HTTP(S) response probe across common and observed ports; post-setup strong-identity rediscovery | Endpoint probing must prove an HTTP response, not infer HTTP from an open TCP port; HTTPS is preferred, redirects are not followed during probing, and TLS validation is never bypassed. Browser launch is not proof of activation |
-| Device persistence | Removed | Removed | Live device observations and operation history are process-memory only; no inventory database or backup/restore workflow |
+| Device persistence | App-private JSON | App-private JSON | Confirmed saved inventory and bounded operation history persist locally; live observations remain session-only. No inventory backup/restore workflow is implemented.
 | Operation history | Implemented | Implemented | Local, bounded history |
 | Diagnostic export | Implemented | Implemented | Review/redaction before sharing; IP addresses may remain sensitive |
 | Firmware package candidate validation | Implemented | Implemented | Metadata + SHA-256 only; no signature verification, flashing or recovery |
 | Vendor-specific activation | Foundation only; no universal adapter | Not available | Requires authorized vendor SDK/protocol docs and exact-model testing |
-| Live video / VMS recording | Not implemented in this device manager | Not implemented in this device manager | Separate VMS project scope |
+| RTSP live preview / VMS recording | Implemented | Implemented | Desktop accepts a model-specific RTSP/RTSPS URL; mobile can request an ONVIF stream URI where supported. Physical playback/codec compatibility remains unvalidated. Recording/VMS is separate scope. |
 
 ## Conflict-detection platform policy
 
