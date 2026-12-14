@@ -191,8 +191,13 @@ bool SubnetScanner::start(const QVector<InterfaceTarget> &targets, quint32 maxHo
 
     totalProbes_ = pending_.size() + pendingDeep_.size() + pendingIcmp_.size();
     emit phaseChanged(tr("Fast discovery"));
-    emit statusChanged(tr("Fast scan started across %1 subnet(s): %2 ICMP checks and %3 priority TCP checks queued; %4 deep checks will follow.")
-                           .arg(acceptedSubnets).arg(pendingIcmp_.size()).arg(pending_.size()).arg(pendingDeep_.size()));
+    if (includeDeepScan) {
+        emit statusChanged(tr("Fast scan started across %1 subnet(s): %2 ICMP checks, %3 priority TCP checks and %4 deep checks queued.")
+                               .arg(acceptedSubnets).arg(pendingIcmp_.size()).arg(pending_.size()).arg(pendingDeep_.size()));
+    } else {
+        emit statusChanged(tr("Fast-only discovery started across %1 subnet(s): %2 ICMP checks and %3 priority TCP checks queued; deep-port checks are deferred to Scan subnet.")
+                               .arg(acceptedSubnets).arg(pendingIcmp_.size()).arg(pending_.size()));
+    }
     emit progressChanged(completedProbes_, totalProbes_, candidates_);
     running_ = true;
     scheduler_.start();
