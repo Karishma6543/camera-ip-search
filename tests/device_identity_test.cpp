@@ -10,6 +10,7 @@ private slots:
     void matchesMacAfterAddressChanges();
     void doesNotMergeDifferentMacsAtSameAddress();
     void rejectsInvalidMacsAsStableIdentity();
+    void rejectsMalformedMacTextAsStableIdentity();
     void rejectsPlaceholderSerialsAsStableIdentity();
     void replacesInvalidMacAndPlaceholderSerialOnMerge();
     void updatesDnsWhenNetworkAndDnsSourcesArriveTogether();
@@ -110,6 +111,24 @@ void DeviceIdentityTest::rejectsInvalidMacsAsStableIdentity()
     QVERIFY(DeviceIdentity::hasStableIdentity(locallyAdministered));
     QCOMPARE(DeviceIdentity::formatMacAddress(QStringLiteral("0211.2233.4455")),
              QStringLiteral("02:11:22:33:44:55"));
+}
+
+void DeviceIdentityTest::rejectsMalformedMacTextAsStableIdentity()
+{
+    for (const QString &mac : {
+             QStringLiteral("garbage-00:11:22:33:44:55"),
+             QStringLiteral("00:11:22:33:44:55-extra"),
+             QStringLiteral("00/11/22/33/44/55"),
+             QStringLiteral("00:11:22:33:44")}) {
+        QVERIFY(DeviceIdentity::normalizeMacAddress(mac).isEmpty());
+        DeviceRecord device;
+        device.macAddress = mac;
+        QVERIFY(!DeviceIdentity::hasStableIdentity(device));
+    }
+    QCOMPARE(DeviceIdentity::normalizeMacAddress(QStringLiteral("0011.2233.4455")),
+             QStringLiteral("001122334455"));
+    QCOMPARE(DeviceIdentity::normalizeMacAddress(QStringLiteral("00-11-22-33-44-55")),
+             QStringLiteral("001122334455"));
 }
 
 void DeviceIdentityTest::doesNotMergeSameMacWithConflictingSerialsWhenManufacturerUnknown()
