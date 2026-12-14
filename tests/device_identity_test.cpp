@@ -13,6 +13,7 @@ private slots:
     void rejectsPlaceholderSerialsAsStableIdentity();
     void replacesInvalidMacAndPlaceholderSerialOnMerge();
     void doesNotMergeSameMacWithConflictingSerials();
+    void doesNotMergeSameMacWithConflictingSerialsWhenManufacturerUnknown();
     void doesNotMergeDifferentSerialsAtSameAddress();
     void doesNotMergeUnrelatedStrongIdentityTypesAtSameAddress();
     void doesNotMergeDifferentMacsWithSameEndpointOrSerial();
@@ -107,6 +108,22 @@ void DeviceIdentityTest::rejectsInvalidMacsAsStableIdentity()
     QVERIFY(DeviceIdentity::hasStableIdentity(locallyAdministered));
     QCOMPARE(DeviceIdentity::formatMacAddress(QStringLiteral("0211.2233.4455")),
              QStringLiteral("02:11:22:33:44:55"));
+}
+
+void DeviceIdentityTest::doesNotMergeSameMacWithConflictingSerialsWhenManufacturerUnknown()
+{
+    DeviceRecord previous;
+    previous.ipAddress = QStringLiteral("192.168.1.20");
+    previous.macAddress = QStringLiteral("00:11:22:33:44:55");
+    previous.serialNumber = QStringLiteral("SERIAL-A");
+    previous.manufacturer = QStringLiteral("Unknown");
+    QHash<QString, DeviceRecord> inventory;
+    inventory.insert(QStringLiteral("mac:001122334455|serial:serial-a"), previous);
+
+    DeviceRecord current = previous;
+    current.serialNumber = QStringLiteral("SERIAL-B");
+    QVERIFY(DeviceIdentity::findMatchingKey(inventory, current).isEmpty());
+    QVERIFY(!DeviceIdentity::hasStrongMatch(previous, current));
 }
 
 void DeviceIdentityTest::doesNotMergeSameMacWithConflictingSerials()
