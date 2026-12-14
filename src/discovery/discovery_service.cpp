@@ -277,16 +277,16 @@ void DiscoveryService::processDatagram(QUdpSocket *socket)
         const QHostAddress sender = datagram.senderAddress();
         if (payload.contains("CAM_DISCOVER")) {
             if (DiscoveryParser::parseProjectResponse(payload, it->requestSequence, sender,
-                    it->interface.humanReadableName(), &device))
+                    it->interface.name(), &device))
                 mergeAndEmit(device);
         } else if (payload.contains("ProbeMatches") || payload.contains("ProbeMatch")) {
             if (DiscoveryParser::parseOnvifProbeMatch(payload, sender,
-                    it->interface.humanReadableName(), &device))
+                    it->interface.name(), &device))
                 mergeAndEmit(device);
         } else if (payload.startsWith("HTTP/1.1 200") ||
                    payload.startsWith("HTTP/1.0 200")) {
             if (SsdpParser::parseResponse(payload, sender,
-                    it->interface.humanReadableName(), &device))
+                    it->interface.name(), &device))
                 mergeAndEmit(device);
         }
     }
