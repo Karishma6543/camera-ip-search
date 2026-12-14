@@ -14,6 +14,7 @@ private slots:
     void onvifDeviceIsNeverClaimedActivated();
     void activationRequiresStableIdentityAndAuthorizedAdapter();
     void knownVendorsAreNotMisrepresentedAsActivatedWithoutVendorAdapters();
+    void invalidMacDoesNotAuthorizeInitialization();
 };
 void InitializationEngineTest::unknownDeviceRemainsDiscoverableButUnsupported() {
     AdapterRegistry registry; InitializationAdapterRegistry activationRegistry; InitializationEngine engine(registry, activationRegistry); DeviceRecord device;
@@ -60,6 +61,27 @@ void InitializationEngineTest::activationRequiresStableIdentityAndAuthorizedAdap
     QCOMPARE(withoutAdapter.outcome, ActivationOutcome::Unsupported);
 }
 
+
+void InitializationEngineTest::invalidMacDoesNotAuthorizeInitialization()
+{
+    AdapterRegistry registry;
+    InitializationAdapterRegistry activationRegistry;
+    InitializationEngine engine(registry, activationRegistry);
+    DeviceRecord device;
+    device.ipAddress = QStringLiteral("192.0.2.23");
+    device.manufacturer = QStringLiteral("ExampleCam");
+    device.model = QStringLiteral("XC-1");
+    device.macAddress = QStringLiteral("00:00:00:00:00:00");
+    device.deviceServiceUrl = QStringLiteral("http://192.0.2.23/onvif/device_service");
+    device.discoverySources << QStringLiteral("ONVIF WS-Discovery");
+    const auto assessment = engine.assess(device);
+    QVERIFY(!assessment.stableIdentityAvailable);
+    InitializationCredentials credentials;
+    InitializationContext context;
+    context.deadline = QDeadlineTimer(QDeadlineTimer::Forever);
+    QCOMPARE(engine.initialize(device, credentials, context).outcome,
+             ActivationOutcome::Rejected);
+}
 
 void InitializationEngineTest::knownVendorsAreNotMisrepresentedAsActivatedWithoutVendorAdapters() {
     const QStringList vendors{QStringLiteral("CP PLUS"), QStringLiteral("Prama"), QStringLiteral("Hikvision")};
