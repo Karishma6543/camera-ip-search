@@ -1443,10 +1443,10 @@ void MainWindow::buildUi()
 
         lastScanScopeSummary_ = scanScopes.join(QStringLiteral("; "));
         if (!targets.isEmpty()) {
-            if (!subnetScanner_->start(targets, 256, false)) {
+            if (!subnetScanner_->start(targets, 512, false)) {
                 updateStatus(tr("Protocol discovery is active, but no eligible local IPv4 subnet could be scanned. Check adapter state and IPv4 configuration."));
             } else {
-                updateStatus(tr("Running ONVIF / SSDP / Oxita discovery plus a fast 256-host TCP sweep across %1 active interface subnet(s).")
+                updateStatus(tr("Running ONVIF / SSDP / Oxita discovery plus a fast 512-host TCP sweep across %1 active interface subnet(s).")
                                  .arg(targets.size()));
             }
         } else {
