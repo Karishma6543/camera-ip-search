@@ -4,11 +4,22 @@
 #include <QSet>
 
 namespace {
-bool isIpv4(const QString &value)
+bool isIpv4(const QString &value, QString *canonical = nullptr)
 {
     QHostAddress address;
-    return address.setAddress(value) &&
-           address.protocol() == QAbstractSocket::IPv4Protocol;
+    const QString normalized = value.trimmed();
+    if (!address.setAddress(normalized) ||
+        address.protocol() != QAbstractSocket::IPv4Protocol ||
+        address.toString() != normalized)
+        return false;
+    const quint32 parsed = address.toIPv4Address();
+    const quint32 first = (parsed >> 24U) & 0xffU;
+    const quint32 second = (parsed >> 16U) & 0xffU;
+    if (first == 0U || first == 127U || first >= 224U ||
+        (first == 169U && second == 254U))
+        return false;
+    if (canonical) *canonical = address.toString();
+    return true;
 }
 }
 
@@ -26,8 +37,15 @@ QVector<IpAssignmentPreflightResult> IpAssignmentPreflight::evaluate(
     QSet<QString> occupied;
 
     auto normalizeSet = [&occupied](const QSet<QString> &values) {
-        for (const QString &value : values)
-            occupied.insert(value.trimmed());
+        for (const QString &value : values) {
+            QHostAddress parsed;
+            const QString normalized = value.trimmed();
+            if (parsed.setAddress(normalized) &&
+                parsed.protocol() == QAbstractSocket::IPv4Protocol)
+                occupied.insert(parsed.toString());
+            else
+                occupied.insert(normalized);
+        }
     };
     normalizeSet(inventoryAddresses);
     normalizeSet(localReservedAddresses);
@@ -36,12 +54,14 @@ QVector<IpAssignmentPreflightResult> IpAssignmentPreflight::evaluate(
     for (const IpAssignmentTarget &target : plan) {
         const QString id = target.deviceId.trimmed();
         const QString address = target.proposedAddress.trimmed();
+        QString canonicalAddress;
         if (id.isEmpty() || deviceIds.contains(id) ||
-            !isIpv4(address) || proposedAddresses.contains(address)) {
+            !isIpv4(address, &canonicalAddress) ||
+            proposedAddresses.contains(canonicalAddress)) {
             structurallyValid = false;
         }
         deviceIds.insert(id);
-        proposedAddresses.insert(address);
+        proposedAddresses.insert(canonicalAddress.isEmpty() ? address : canonicalAddress);
     }
 
     for (const IpAssignmentTarget &target : plan) {
