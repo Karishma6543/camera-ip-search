@@ -12,8 +12,8 @@ This is a review aid, not a security certification. Complete it against the exac
 - Network writes require a matching ONVIF interface token and adapter-declared implemented operations.
 - No default camera credentials or credential guessing are included.
 - Application logs are size-bounded at approximately 5 MiB with one rotated archive (`diagnostics.log.1`) and redact common key/value, Bearer, URL user-info and XML secret patterns.
-- Diagnostic export requires an explicit user confirmation and excludes the inventory database and ONVIF interface tokens.
-- SQLite integrity is checked before schema changes; an invalid database is left untouched.
+- Diagnostic export requires an explicit user confirmation and excludes saved device records and ONVIF interface tokens.
+- App-private JSON inventory/history files use atomic `QSaveFile` replacement. Malformed or unsupported files are preserved rather than overwritten; schema migration and backup/restore are not implemented.
 - The embedded camera browser uses an off-the-record profile, no persistent cookies and no HTTP cache; authentication prompts are session-only.
 - Top-level browser navigation is restricted to HTTP(S) on the selected camera host; pop-up windows are rejected and network subresource/WebSocket requests are restricted to that same host.
 - Invalid HTTPS certificates are never silently accepted. For overridable certificate errors, the embedded browser asks the operator whether to continue once for the selected local camera; the decision is request/session-only and is not persisted. Non-overridable errors remain blocked.
@@ -29,10 +29,10 @@ This is a review aid, not a security certification. Complete it against the exac
 - [x] Reject DTD/entity declarations and excessive ONVIF XML nesting; add regression tests for both cases.
 - [x] Explicitly abort ONVIF requests when Qt reports TLS certificate validation errors; no certificate errors are ignored.
 - [ ] Add cross-platform tests for trusted, expired, hostname-mismatched and self-signed certificates and verify operator guidance.
-- [ ] Implement OS credential-vault integration before offering persistent credential storage. Until then, credentials remain session-only and must not be cached in app settings or SQLite.
+- [ ] Implement OS credential-vault integration before offering persistent credential storage. Until then, credentials remain session-only and must not be cached in app settings or local JSON files.
 - [x] Implement ONVIF WS-Security UsernameToken PasswordDigest with fresh nonce/Created values, session-only credentials and bounded per-operation retry; deterministic digest and loopback challenge/retry tests are present.
 - [ ] Validate WS-Security interoperability, nonce/timestamp tolerance and authentication behavior on representative physical camera models. HTTP Basic and WS-Security tests do not certify every HTTP Digest or vendor-specific authentication variant.
-- [ ] Review database file permissions and whether local inventory metadata is sensitive in the deployment environment.
+- [ ] Review local JSON file permissions and whether saved device metadata is sensitive in the deployment environment.
 - [ ] Review support-bundle contents on each OS and ensure users can inspect the file before sharing.
 - [ ] Run dependency/SBOM and license review for the exact release build.
 - [ ] Test embedded-browser same-origin restrictions, authentication cancellation, explicit one-request certificate acceptance/rejection, pop-up blocking and WebEngine sandbox behavior on Windows/macOS/Linux.
@@ -46,8 +46,8 @@ This is a review aid, not a security certification. Complete it against the exac
 
 ## Credential-vault policy
 
-Do not add a home-grown encryption key stored beside the database. Use a maintained OS-backed credential store integration (Windows Credential Manager, macOS Keychain, Linux Secret Service/libsecret) with an explicit user opt-in and a documented fallback when the service is unavailable. No credential-vault implementation is currently claimed.
+Do not add a home-grown encryption key stored beside the JSON inventory file. Use a maintained OS-backed credential store integration (Windows Credential Manager, macOS Keychain, Linux Secret Service/libsecret) with an explicit user opt-in and a documented fallback when the service is unavailable. No credential-vault implementation is currently claimed.
 
 ## Diagnostic export privacy
 
-The diagnostics text export can contain local IPv4 addresses, interface names, device IP targets, operation timestamps and error text. It excludes the SQLite inventory and ONVIF interface tokens. Log redaction is best-effort, not a proof that every secret format is removed. Operators must inspect the export before sending it to support.
+The diagnostics text export can contain local IPv4 addresses, interface names, device IP targets, operation timestamps and error text. It excludes saved device records and ONVIF interface tokens. Log redaction is best-effort, not a proof that every secret format is removed. Operators must inspect the export before sending it to support.
