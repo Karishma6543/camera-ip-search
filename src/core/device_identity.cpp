@@ -43,8 +43,8 @@ bool isKnownValue(const QString &value)
 
 bool conflictingSerialIdentity(const DeviceRecord &left, const DeviceRecord &right)
 {
-    return !left.serialNumber.trimmed().isEmpty() &&
-           !right.serialNumber.trimmed().isEmpty() &&
+    return isKnownValue(left.serialNumber) &&
+           isKnownValue(right.serialNumber) &&
            isKnownValue(left.manufacturer) &&
            isKnownValue(right.manufacturer) &&
            (!sameNonEmpty(left.serialNumber, right.serialNumber) ||
@@ -106,7 +106,7 @@ QString findMatchingKey(const QHash<QString, DeviceRecord> &devices,
                 !conflictingSerialIdentity(observation, it.value()))
                 return it.key();
     }
-    if (!serial.isEmpty() && isKnownValue(manufacturer)) {
+    if (isKnownValue(serial) && isKnownValue(manufacturer)) {
         for (auto it = devices.cbegin(); it != devices.cend(); ++it) {
             const DeviceRecord &known = it.value();
             if (sameNonEmpty(serial, known.serialNumber) &&
@@ -132,9 +132,9 @@ QString findMatchingKey(const QHash<QString, DeviceRecord> &devices,
             continue;
 
         const bool knownHasStrongIdentity = !knownMac.isEmpty() ||
-            (!known.serialNumber.trimmed().isEmpty() && isKnownValue(known.manufacturer));
+            (isKnownValue(known.serialNumber) && isKnownValue(known.manufacturer));
         const bool observedHasStrongIdentity = !mac.isEmpty() ||
-            (!serial.isEmpty() && isKnownValue(manufacturer));
+            (isKnownValue(serial) && isKnownValue(manufacturer));
         // If both sides have strong but unrelated identifiers, a shared IP
         // is not enough evidence to merge them.
         if (knownHasStrongIdentity && observedHasStrongIdentity)
@@ -153,7 +153,7 @@ bool hasStrongMatch(const DeviceRecord &expected, const DeviceRecord &observatio
         return false;
 
     const bool expectedHasSerialIdentity =
-        !expected.serialNumber.trimmed().isEmpty() && isKnownValue(expected.manufacturer);
+        isKnownValue(expected.serialNumber) && isKnownValue(expected.manufacturer);
     if (expectedHasSerialIdentity &&
         (!sameNonEmpty(expected.serialNumber, observation.serialNumber) ||
          !isKnownValue(observation.manufacturer) ||
@@ -165,7 +165,8 @@ bool hasStrongMatch(const DeviceRecord &expected, const DeviceRecord &observatio
 
     // Endpoint references aid rediscovery but are not unique enough to
     // authorize a sensitive network write.
-    return sameNonEmpty(expected.serialNumber, observation.serialNumber) &&
+    return isKnownValue(expected.serialNumber) &&
+           sameNonEmpty(expected.serialNumber, observation.serialNumber) &&
            isKnownValue(expected.manufacturer) &&
            isKnownValue(observation.manufacturer) &&
            sameNonEmpty(expected.manufacturer, observation.manufacturer);
