@@ -95,6 +95,15 @@ QString findMatchingKey(const QHash<QString, DeviceRecord> &devices,
              !sameNonEmpty(manufacturer, known.manufacturer));
         if (conflictingSerials)
             continue;
+
+        const bool knownHasStrongIdentity = !knownMac.isEmpty() ||
+            (!known.serialNumber.trimmed().isEmpty() && isKnownValue(known.manufacturer));
+        const bool observedHasStrongIdentity = !mac.isEmpty() ||
+            (!serial.isEmpty() && isKnownValue(manufacturer));
+        // If both sides have strong but unrelated identifiers, a shared IP
+        // is not enough evidence to merge them.
+        if (knownHasStrongIdentity && observedHasStrongIdentity)
+            continue;
         return it.key();
     }
     return {};
