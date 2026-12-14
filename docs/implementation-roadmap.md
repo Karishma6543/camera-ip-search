@@ -40,8 +40,8 @@ Checkboxes distinguish code present from validation evidence. A checked implemen
 ## Milestone 3 — Device information and inventory
 - [x] Keep the live scan result set session-only and empty on application startup; never hydrate it from persisted inventory.
 - [x] Separate Saved Inventory from Live Scan Results; discovery and subnet scans replace only the live set.
-- [x] Add explicit saved-record deletion and user-confirmed retention policies (forever, 30, 90 or 365 days).
-- [x] Add startup/live-history isolation, saved-inventory migration and age-retention smoke coverage.
+- [ ] Add explicit saved-record deletion, user-confirmed age retention, import and recovery controls; none are available in the current UI.
+- [x] Keep startup live results separate from historical saved inventory; [ ] add versioned saved-inventory migration and age-retention tests.
 - [ ] Add repeated-scan, missing-device, cancellation-race and large-inventory acceptance tests.
 - [x] ONVIF GetDeviceInformation request/response handling.
 - [x] ONVIF GetCapabilities, GetNetworkInterfaces and GetDNS request/response handling.
