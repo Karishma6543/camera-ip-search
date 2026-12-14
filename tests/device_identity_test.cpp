@@ -9,6 +9,7 @@ private slots:
     void mergesScannerCandidateWithProtocolObservation();
     void matchesMacAfterAddressChanges();
     void doesNotMergeDifferentMacsAtSameAddress();
+    void rejectsInvalidMacsAsStableIdentity();
     void doesNotMergeDifferentSerialsAtSameAddress();
     void doesNotMergeUnrelatedStrongIdentityTypesAtSameAddress();
     void doesNotMergeDifferentMacsWithSameEndpointOrSerial();
@@ -84,6 +85,26 @@ void DeviceIdentityTest::doesNotMergeDifferentMacsAtSameAddress()
     QVERIFY(DeviceIdentity::findMatchingKey(inventory, current).isEmpty());
 }
 
+
+void DeviceIdentityTest::rejectsInvalidMacsAsStableIdentity()
+{
+    for (const QString &mac : {
+             QStringLiteral("00:00:00:00:00:00"),
+             QStringLiteral("FF:FF:FF:FF:FF:FF"),
+             QStringLiteral("01:00:5E:00:00:01")}) {
+        DeviceRecord device;
+        device.macAddress = mac;
+        QVERIFY(DeviceIdentity::normalizeMacAddress(mac).isEmpty());
+        QVERIFY(!DeviceIdentity::hasStableIdentity(device));
+        QVERIFY(!DeviceIdentity::hasStrongMatch(device, device));
+    }
+
+    DeviceRecord locallyAdministered;
+    locallyAdministered.macAddress = QStringLiteral("02:11:22:33:44:55");
+    QVERIFY(DeviceIdentity::hasStableIdentity(locallyAdministered));
+    QCOMPARE(DeviceIdentity::formatMacAddress(QStringLiteral("0211.2233.4455")),
+             QStringLiteral("02:11:22:33:44:55"));
+}
 
 void DeviceIdentityTest::doesNotMergeDifferentSerialsAtSameAddress()
 {
