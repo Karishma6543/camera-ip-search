@@ -6,8 +6,19 @@ namespace {
 QString normalizedMac(const QString &value)
 {
     QString result = value.trimmed().toUpper();
-    result.remove(QRegularExpression(QStringLiteral("[^0-9A-F]")));
-    return result.size() == 12 ? result : QString();
+    static const QRegularExpression accepted(
+        QStringLiteral("^(?:[0-9A-F]{12}|(?:[0-9A-F]{2}:){5}[0-9A-F]{2}|(?:[0-9A-F]{2}-){5}[0-9A-F]{2}|[0-9A-F]{4}(?:\\.[0-9A-F]{4}){2})$"));
+    if (!accepted.match(result).hasMatch())
+        return {};
+    result.remove(QRegularExpression(QStringLiteral("[:.\\-]")));
+    if (result == QStringLiteral("000000000000") ||
+        result == QStringLiteral("FFFFFFFFFFFF"))
+        return {};
+    bool ok = false;
+    const uint firstOctet = result.left(2).toUInt(&ok, 16);
+    if (!ok || (firstOctet & 0x01U) != 0U)
+        return {};
+    return result;
 }
 
 bool sameNonEmpty(const QString &left, const QString &right)
@@ -34,6 +45,16 @@ bool isKnownValue(const QString &value)
            !normalized.contains(QStringLiteral("unverified"));
 }
 
+bool conflictingSerialIdentity(const DeviceRecord &left, const DeviceRecord &right)
+{
+    if (!isKnownValue(left.serialNumber) || !isKnownValue(right.serialNumber))
+        return false;
+    if (!sameNonEmpty(left.serialNumber, right.serialNumber))
+        return true;
+    return isKnownValue(left.manufacturer) && isKnownValue(right.manufacturer) &&
+           !sameNonEmpty(left.manufacturer, right.manufacturer);
+}
+
 void appendUnique(QStringList &target, const QStringList &incoming)
 {
     for (const QString &value : incoming) {
@@ -45,6 +66,27 @@ void appendUnique(QStringList &target, const QStringList &incoming)
 }
 
 namespace DeviceIdentity {
+QString normalizeMacAddress(const QString &value)
+{
+    return normalizedMac(value);
+}
+
+QString formatMacAddress(const QString &value)
+{
+    const QString normalized = normalizedMac(value);
+    if (normalized.isEmpty()) return {};
+    QStringList octets;
+    for (int index = 0; index < normalized.size(); index += 2)
+        octets << normalized.mid(index, 2);
+    return octets.join(QLatin1Char(':'));
+}
+
+bool hasStableIdentity(const DeviceRecord &device)
+{
+    return !normalizedMac(device.macAddress).isEmpty() ||
+           (isKnownValue(device.serialNumber) && isKnownValue(device.manufacturer));
+}
+
 QString findMatchingKey(const QHash<QString, DeviceRecord> &devices,
                         const DeviceRecord &observation)
 {
@@ -57,16 +99,18 @@ QString findMatchingKey(const QHash<QString, DeviceRecord> &devices,
     // Strong identifiers take precedence over the transient network address.
     for (auto it = devices.cbegin(); it != devices.cend(); ++it) {
         const DeviceRecord &known = it.value();
-        if (!mac.isEmpty() && mac == normalizedMac(known.macAddress))
+        if (!mac.isEmpty() && mac == normalizedMac(known.macAddress) &&
+            !conflictingSerialIdentity(observation, known))
             return it.key();
     }
     if (!endpoint.isEmpty()) {
         for (auto it = devices.cbegin(); it != devices.cend(); ++it)
             if (sameNonEmpty(endpoint, it.value().onvifEndpoint) &&
-                !conflictingMacs(mac, it.value().macAddress))
+                !conflictingMacs(mac, it.value().macAddress) &&
+                !conflictingSerialIdentity(observation, it.value()))
                 return it.key();
     }
-    if (!serial.isEmpty() && isKnownValue(manufacturer)) {
+    if (isKnownValue(serial) && isKnownValue(manufacturer)) {
         for (auto it = devices.cbegin(); it != devices.cend(); ++it) {
             const DeviceRecord &known = it.value();
             if (sameNonEmpty(serial, known.serialNumber) &&
@@ -87,6 +131,18 @@ QString findMatchingKey(const QHash<QString, DeviceRecord> &devices,
         // DHCP reassignment or stale inventory row shares an IPv4 address.
         if (!mac.isEmpty() && !knownMac.isEmpty() && mac != knownMac)
             continue;
+
+        if (conflictingSerialIdentity(observation, known))
+            continue;
+
+        const bool knownHasStrongIdentity = !knownMac.isEmpty() ||
+            (isKnownValue(known.serialNumber) && isKnownValue(known.manufacturer));
+        const bool observedHasStrongIdentity = !mac.isEmpty() ||
+            (isKnownValue(serial) && isKnownValue(manufacturer));
+        // If both sides have strong but unrelated identifiers, a shared IP
+        // is not enough evidence to merge them.
+        if (knownHasStrongIdentity && observedHasStrongIdentity)
+            continue;
         return it.key();
     }
     return {};
@@ -96,13 +152,25 @@ bool hasStrongMatch(const DeviceRecord &expected, const DeviceRecord &observatio
 {
     const QString expectedMac = normalizedMac(expected.macAddress);
     const QString observedMac = normalizedMac(observation.macAddress);
-    if (!expectedMac.isEmpty() && !observedMac.isEmpty() && expectedMac == observedMac)
-        return true;
-    if (conflictingMacs(expected.macAddress, observation.macAddress))
+    if (conflictingMacs(expected.macAddress, observation.macAddress) ||
+        conflictingSerialIdentity(expected, observation))
         return false;
+
+    const bool expectedHasSerialIdentity =
+        isKnownValue(expected.serialNumber) && isKnownValue(expected.manufacturer);
+    if (expectedHasSerialIdentity &&
+        (!sameNonEmpty(expected.serialNumber, observation.serialNumber) ||
+         !isKnownValue(observation.manufacturer) ||
+         !sameNonEmpty(expected.manufacturer, observation.manufacturer)))
+        return false;
+
+    if (!expectedMac.isEmpty())
+        return !observedMac.isEmpty() && expectedMac == observedMac;
+
     // Endpoint references aid rediscovery but are not unique enough to
     // authorize a sensitive network write.
-    return sameNonEmpty(expected.serialNumber, observation.serialNumber) &&
+    return isKnownValue(expected.serialNumber) &&
+           sameNonEmpty(expected.serialNumber, observation.serialNumber) &&
            isKnownValue(expected.manufacturer) &&
            isKnownValue(observation.manufacturer) &&
            sameNonEmpty(expected.manufacturer, observation.manufacturer);
@@ -112,6 +180,7 @@ DeviceRecord mergeObservations(const DeviceRecord &existing,
                                const DeviceRecord &observation)
 {
     DeviceRecord merged = existing;
+    const QString previousIpAddress = merged.ipAddress;
     if (merged.id.isEmpty()) merged.id = observation.id;
     if (merged.userLabel.isEmpty()) merged.userLabel = observation.userLabel;
 
@@ -123,7 +192,9 @@ DeviceRecord mergeObservations(const DeviceRecord &existing,
     const bool verifiedObservation = !observation.isCandidate && hasProtocolEvidence;
     if (verifiedObservation && !observation.ipAddress.trimmed().isEmpty())
         merged.ipAddress = observation.ipAddress;
-    if (merged.macAddress.isEmpty()) merged.macAddress = observation.macAddress;
+    if (normalizedMac(merged.macAddress).isEmpty() &&
+        !normalizedMac(observation.macAddress).isEmpty())
+        merged.macAddress = observation.macAddress;
     if (!isKnownValue(merged.manufacturer) && isKnownValue(observation.manufacturer))
         merged.manufacturer = observation.manufacturer;
     if (!isKnownValue(merged.model) && isKnownValue(observation.model))
@@ -131,17 +202,29 @@ DeviceRecord mergeObservations(const DeviceRecord &existing,
     if (verifiedObservation && !observation.firmwareVersion.isEmpty())
         merged.firmwareVersion = observation.firmwareVersion;
     if (merged.hardwareId.isEmpty()) merged.hardwareId = observation.hardwareId;
-    if (merged.serialNumber.isEmpty()) merged.serialNumber = observation.serialNumber;
+    if (!isKnownValue(merged.serialNumber) && isKnownValue(observation.serialNumber))
+        merged.serialNumber = observation.serialNumber;
+    const bool addressChanged = verifiedObservation &&
+        !previousIpAddress.isEmpty() && !observation.ipAddress.isEmpty() &&
+        previousIpAddress != observation.ipAddress;
     if (verifiedObservation && !observation.deviceServiceUrl.isEmpty())
         merged.deviceServiceUrl = observation.deviceServiceUrl;
+    else if (addressChanged)
+        merged.deviceServiceUrl.clear();
+    if (addressChanged)
+        merged.openPorts.clear();
     const bool networkInterfacesUpdated =
         observation.discoverySources.contains(QStringLiteral("ONVIF GetNetworkInterfaces"));
+    const bool dnsUpdated =
+        observation.discoverySources.contains(QStringLiteral("ONVIF GetDNS"));
     if (networkInterfacesUpdated) {
         merged.networkSummary = observation.networkSummary;
         // An empty token is meaningful: the ONVIF response did not identify
         // the interface owning the discovered IP, so stale write access must
         // be revoked rather than retained from an earlier observation.
         merged.ipv4ConfigurationKnown = observation.ipv4ConfigurationKnown;
+        if (!dnsUpdated)
+            merged.ipv4DnsServer.clear();
         if (observation.ipv4ConfigurationKnown) {
             merged.networkInterfaceToken = observation.networkInterfaceToken;
             merged.ipv4Address = observation.ipv4Address;
@@ -155,9 +238,20 @@ DeviceRecord mergeObservations(const DeviceRecord &existing,
             merged.ipv4Gateway.clear();
             merged.ipv4DhcpEnabled = false;
         }
-    } else if (observation.discoverySources.contains(QStringLiteral("ONVIF GetDNS"))) {
-        merged.ipv4DnsServer = observation.ipv4DnsServer;
-    } else {
+    } else if (addressChanged) {
+        // A new IP without a fresh interface read-back must not inherit an
+        // old interface token or network profile from the previous address.
+        merged.networkSummary.clear();
+        merged.networkInterfaceToken.clear();
+        merged.interfaceName.clear();
+        merged.ipv4ConfigurationKnown = false;
+        merged.ipv4Address.clear();
+        merged.ipv4SubnetMask.clear();
+        merged.ipv4Gateway.clear();
+        merged.ipv4DhcpEnabled = false;
+        if (!dnsUpdated)
+            merged.ipv4DnsServer.clear();
+    } else if (!dnsUpdated) {
         if (merged.networkSummary.isEmpty()) merged.networkSummary = observation.networkSummary;
         if (merged.networkInterfaceToken.isEmpty()) merged.networkInterfaceToken = observation.networkInterfaceToken;
         if (merged.ipv4Address.isEmpty()) merged.ipv4Address = observation.ipv4Address;
@@ -169,6 +263,10 @@ DeviceRecord mergeObservations(const DeviceRecord &existing,
             merged.ipv4DhcpEnabled = observation.ipv4DhcpEnabled;
         }
     }
+    // A refresh may report both interface configuration and DNS. Apply DNS
+    // independently so the interface branch cannot mask a fresh GetDNS result.
+    if (dnsUpdated)
+        merged.ipv4DnsServer = observation.ipv4DnsServer;
     if (verifiedObservation && !observation.onvifEndpoint.isEmpty())
         merged.onvifEndpoint = observation.onvifEndpoint;
     if (verifiedObservation && !observation.interfaceName.isEmpty())
