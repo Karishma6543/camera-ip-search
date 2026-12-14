@@ -426,7 +426,9 @@ QString inventoryIdentity(const DeviceRecord &d)
     const QString serial = d.serialNumber.trimmed().toLower();
     const QString manufacturer = d.manufacturer.trimmed().toLower();
     if (!mac.isEmpty()) {
-        const bool knownSerial = !serial.isEmpty() && !manufacturer.isEmpty() &&
+        const bool knownSerial = !serial.isEmpty() && serial != QStringLiteral("unknown") &&
+            serial != QStringLiteral("n/a") && !serial.contains(QStringLiteral("unknown")) &&
+            !serial.contains(QStringLiteral("unverified")) && !manufacturer.isEmpty() &&
             manufacturer != QStringLiteral("unknown") &&
             manufacturer != QStringLiteral("n/a") &&
             !manufacturer.contains(QStringLiteral("unknown")) &&
