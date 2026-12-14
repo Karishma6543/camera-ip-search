@@ -9,7 +9,7 @@
 
 ## Review coverage
 
-The review mapped the complete tracked tree and inspected the build configuration, CI workflows, application entry point, UI coordination, adapter registry and capability contract, discovery and ONVIF services, parsers, identity merging, network validation and assignment planning, SQLite backup/restore and migration paths, diagnostics, firmware package validation, unit/integration tests, simulator fixtures, and the product/developer/release documentation.
+The review mapped the complete tracked tree and inspected the build configuration, CI workflows, application entry point, UI coordination, adapter registry and capability contract, discovery and ONVIF services, parsers, identity merging, network validation and assignment planning, app-private JSON persistence and atomic file-write paths, diagnostics, firmware package validation, unit/integration tests, simulator fixtures, and the product/developer/release documentation.
 
 The repository contains a C++20 / Qt 6 Widgets desktop application. It is separate from the Flutter mobile app and from the camera firmware web UI. The application currently uses ONVIF WS-Discovery, SSDP/UPnP, the project's own UDP 9988 Contract B discovery message, and an opt-in bounded TCP candidate scan. It has no verified proprietary CP PLUS, Prama or Hikvision adapter.
 
@@ -41,7 +41,7 @@ The code change and documentation edits in this audit require their own CI run o
 
 1. Added loopback end-to-end static-IP tests for changed-address reconnect, stale address read-back and gateway-failure partial outcome. Still add post-write transport loss/reboot-required and wrong-prefix/gateway cases.
 2. Expand UI acceptance tests for CSV export, static-IP confirmation/recovery, scan cancellation and persistence/error states.
-3. Added SQLite constrained-page-count (SQLITE_FULL) and uncommitted-transaction connection-loss recovery tests. Still add application-level read-only path/backup-target failure cases and an OS-level abrupt-kill test.
+3. The current desktop implementation does not use SQLite. Add application-level read-only-path, disk-full and OS-level abrupt-kill tests for the JSON store; malformed-file preservation is now covered.
 4. Complete cross-platform TLS/certificate, credential-redaction, OS credential-vault and dependency/license reviews.
 5. Validate discovery and every state-changing ONVIF operation on exact physical models/firmware; maintain the compatibility matrix at model level.
 6. Complete signed installers, install/upgrade/uninstall testing, SBOM and release evidence before any production release.
