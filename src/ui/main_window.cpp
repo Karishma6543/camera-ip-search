@@ -2989,7 +2989,7 @@ void MainWindow::upsertDevice(DeviceRecord device)
             (existingSerial.compare(device.serialNumber.trimmed(), Qt::CaseInsensitive) != 0 ||
              (existingManufacturerKnown && incomingManufacturerKnown &&
               existingManufacturer.compare(device.manufacturer.trimmed(), Qt::CaseInsensitive) != 0));
-        const bool sameSerial = existingSerialKnown && incomingSerialKnown &&
+        const bool sameSerial = compatibleMac && existingSerialKnown && incomingSerialKnown &&
             existingManufacturerKnown && incomingManufacturerKnown &&
             existingSerial.compare(device.serialNumber.trimmed(), Qt::CaseInsensitive) == 0 &&
             existingManufacturer.compare(device.manufacturer.trimmed(), Qt::CaseInsensitive) == 0;
