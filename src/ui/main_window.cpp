@@ -2941,8 +2941,9 @@ void MainWindow::upsertDevice(DeviceRecord device)
             (existingSerialKnown && existingManufacturerKnown);
         const bool incomingHasStrongIdentity = !normalizedIncomingMac.isEmpty() ||
             (incomingSerialKnown && incomingManufacturerKnown);
+        const bool sameMacWithoutSerialConflict = sameMac && !serialConflict;
         const bool unrelatedStrongIdentities = existingHasStrongIdentity &&
-            incomingHasStrongIdentity && !sameMac && !sameSerial;
+            incomingHasStrongIdentity && !sameMacWithoutSerialConflict && !sameSerial;
         const bool sameEndpoint = compatibleMac && !serialConflict &&
             !unrelatedStrongIdentities && !incomingEndpoint.isEmpty() &&
             !existingEndpoint.isEmpty() &&
@@ -2950,7 +2951,7 @@ void MainWindow::upsertDevice(DeviceRecord device)
         const bool sameIpWithoutIdentityConflict = compatibleMac && !serialConflict &&
             !unrelatedStrongIdentities && !device.ipAddress.trimmed().isEmpty() &&
             existingIp.compare(device.ipAddress.trimmed(), Qt::CaseInsensitive) == 0;
-        if (sameMac || sameEndpoint || sameSerial || sameIpWithoutIdentityConflict) {
+        if (sameMacWithoutSerialConflict || sameEndpoint || sameSerial || sameIpWithoutIdentityConflict) {
             row = i;
             break;
         }
@@ -3031,7 +3032,8 @@ void MainWindow::upsertDevice(DeviceRecord device)
         device.discoverySources.contains(QStringLiteral("ONVIF GetNetworkInterfaces"));
     const bool addressChanged = previousIpItem &&
         previousIpItem->text().trimmed().compare(device.ipAddress.trimmed(), Qt::CaseInsensitive) != 0;
-    const bool clearStaleAddressBoundState = addressChanged && !networkInterfacesUpdated;
+    const bool clearStaleAddressBoundState = !device.ipv4ConfigurationKnown &&
+        (addressChanged || networkInterfacesUpdated);
     const auto keepExistingWhenEmpty = [previousIpItem, ipItem](int role, const QString &incoming) {
         const QString value = incoming.isEmpty() && previousIpItem
             ? previousIpItem->data(role).toString() : incoming;
