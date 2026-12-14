@@ -48,10 +48,10 @@ Checkboxes distinguish code present from validation evidence. A checked implemen
 - [x] Select the ONVIF network interface matching the discovered camera IPv4 address before exposing its token for configuration; cover multi-interface selection in parser tests.
 - [x] Validate advertised ONVIF endpoints against the responding host and reject embedded credentials/query strings.
 - [x] Bind project discovery addresses to the UDP source except for explicitly unconfigured 0.0.0.0 responses.
-- [x] Local SQLite inventory, manual device entry, labels and CSV export.
-- [x] Add schema-versioned SQLite migrations (including creation timestamps for unobserved manual records).
-- [ ] Expand database corruption, interrupted-migration, disk-full and recovery tests.
-- [x] Run SQLite quick_check before inventory schema changes; corrupted databases are left untouched and reported.
+- [x] App-private JSON saved inventory for confirmed discoveries, bounded operation history, temporary manual candidates, local labels and CSV export.
+- [ ] Move persistence out of MainWindow into a testable repository with versioned JSON schemas.
+- [ ] Add backup/restore, corruption recovery, read-only-path, disk-full and abrupt-interruption tests.
+- [x] Preserve malformed/unknown-format JSON files rather than silently replacing them during later writes.
 - [ ] Expand UI tests for device selection, filters, import/export, persistence and empty/error states.
 - [x] Add a desktop startup smoke test for the Operation History workspace.
 - [ ] Validate inventory behavior with large device lists and repeated discovery.
