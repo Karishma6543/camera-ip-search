@@ -3027,19 +3027,27 @@ void MainWindow::upsertDevice(DeviceRecord device)
     auto *ipItem = new QTableWidgetItem(device.ipAddress);
     // Keep scanned IPv4 addresses readable even if a platform palette overrides the table text colour.
     ipItem->setForeground(QColor(QStringLiteral("#F4F4F4")));
+    const bool networkInterfacesUpdated =
+        device.discoverySources.contains(QStringLiteral("ONVIF GetNetworkInterfaces"));
+    const bool addressChanged = previousIpItem &&
+        previousIpItem->text().trimmed().compare(device.ipAddress.trimmed(), Qt::CaseInsensitive) != 0;
+    const bool clearStaleAddressBoundState = addressChanged && !networkInterfacesUpdated;
     const auto keepExistingWhenEmpty = [previousIpItem, ipItem](int role, const QString &incoming) {
         const QString value = incoming.isEmpty() && previousIpItem
             ? previousIpItem->data(role).toString() : incoming;
         ipItem->setData(role, value);
     };
-    keepExistingWhenEmpty(Qt::UserRole + 1, device.interfaceName);
+    const auto keepNetworkWhenEmpty = [previousIpItem, ipItem, clearStaleAddressBoundState](int role, const QString &incoming) {
+        const QString value = incoming.isEmpty() && previousIpItem && !clearStaleAddressBoundState
+            ? previousIpItem->data(role).toString() : incoming;
+        ipItem->setData(role, value);
+    };
+    keepNetworkWhenEmpty(Qt::UserRole + 1, device.interfaceName);
     keepExistingWhenEmpty(Qt::UserRole + 2, device.onvifEndpoint);
-    keepExistingWhenEmpty(Qt::UserRole + 3, device.deviceServiceUrl);
-    keepExistingWhenEmpty(Qt::UserRole + 4, device.networkSummary);
+    keepNetworkWhenEmpty(Qt::UserRole + 3, device.deviceServiceUrl);
+    keepNetworkWhenEmpty(Qt::UserRole + 4, device.networkSummary);
     keepExistingWhenEmpty(Qt::UserRole + 5, device.capabilities.join(QStringLiteral(", ")));
-    keepExistingWhenEmpty(Qt::UserRole + 6, device.openPorts.join(QStringLiteral(", ")));
-    const bool networkInterfacesUpdated =
-        device.discoverySources.contains(QStringLiteral("ONVIF GetNetworkInterfaces"));
+    keepNetworkWhenEmpty(Qt::UserRole + 6, device.openPorts.join(QStringLiteral(", ")));
     if (networkInterfacesUpdated && !device.ipv4ConfigurationKnown) {
         // An unmatched ONVIF interface response must revoke stale write data.
         ipItem->setData(Qt::UserRole + 7, QString());
@@ -3047,12 +3055,12 @@ void MainWindow::upsertDevice(DeviceRecord device)
         ipItem->setData(Qt::UserRole + 9, QString());
         ipItem->setData(Qt::UserRole + 10, QString());
     } else {
-        keepExistingWhenEmpty(Qt::UserRole + 7, device.networkInterfaceToken);
-        keepExistingWhenEmpty(Qt::UserRole + 8, device.ipv4Address);
-        keepExistingWhenEmpty(Qt::UserRole + 9, device.ipv4SubnetMask);
-        keepExistingWhenEmpty(Qt::UserRole + 10, device.ipv4Gateway);
+        keepNetworkWhenEmpty(Qt::UserRole + 7, device.networkInterfaceToken);
+        keepNetworkWhenEmpty(Qt::UserRole + 8, device.ipv4Address);
+        keepNetworkWhenEmpty(Qt::UserRole + 9, device.ipv4SubnetMask);
+        keepNetworkWhenEmpty(Qt::UserRole + 10, device.ipv4Gateway);
     }
-    keepExistingWhenEmpty(Qt::UserRole + 11, device.ipv4DnsServer);
+    keepNetworkWhenEmpty(Qt::UserRole + 11, device.ipv4DnsServer);
     keepExistingWhenEmpty(Qt::UserRole + 14, device.reachabilityCheckedAt);
     keepExistingWhenEmpty(Qt::UserRole + 15, device.lastSuccessfulResponseAt);
     ipItem->setData(Qt::UserRole + 19, device.lastSeenAt);
@@ -3060,6 +3068,8 @@ void MainWindow::upsertDevice(DeviceRecord device)
         ipItem->setData(Qt::UserRole + 12, device.ipv4ConfigurationKnown
             ? (device.ipv4DhcpEnabled ? QStringLiteral("true") : QStringLiteral("false"))
             : QString());
+    } else if (clearStaleAddressBoundState) {
+        ipItem->setData(Qt::UserRole + 12, QString());
     } else {
         ipItem->setData(Qt::UserRole + 12, device.ipv4ConfigurationKnown
             ? (device.ipv4DhcpEnabled ? QStringLiteral("true") : QStringLiteral("false"))
@@ -3068,8 +3078,10 @@ void MainWindow::upsertDevice(DeviceRecord device)
     ipItem->setData(Qt::UserRole + 13, device.isCandidate);
     ipItem->setData(Qt::UserRole + 16, networkInterfacesUpdated
         ? device.ipv4ConfigurationKnown
-        : (device.ipv4ConfigurationKnown ||
-           (previousIpItem && previousIpItem->data(Qt::UserRole + 16).toBool())));
+        : clearStaleAddressBoundState
+            ? false
+            : (device.ipv4ConfigurationKnown ||
+               (previousIpItem && previousIpItem->data(Qt::UserRole + 16).toBool())));
     const DeviceClassifier::Result classification = DeviceClassifier::classify(device);
     ipItem->setData(Qt::UserRole + 17, classification.key());
     ipItem->setData(Qt::UserRole + 18, classification.confidenceLabel());
