@@ -12,11 +12,14 @@ QString normalizeMacAddress(const QString &value);
 QString formatMacAddress(const QString &value);
 bool hasStableIdentity(const DeviceRecord &device);
 
-// Returns the existing inventory key when two observations can be tied to the
-// same physical device. An IP match is deliberately weak and is rejected when
-// both observations already carry different MAC addresses.
+// Returns an existing key only when observations can be correlated without
+// contradicting known physical identity.
 QString findMatchingKey(const QHash<QString, DeviceRecord> &devices,
                         const DeviceRecord &observation);
+// Returns a non-colliding key when a conflicting observation must remain a
+// separate record despite reusing an existing IP or MAC address.
+QString storageKeyFor(const QHash<QString, DeviceRecord> &devices,
+                      const DeviceRecord &observation);
 
 // Strict post-operation identity check: never treats a shared IP address as
 // proof that the same physical device has returned.
