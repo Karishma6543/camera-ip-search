@@ -320,34 +320,7 @@ void DiscoveryService::mergeAndEmit(DeviceRecord device)
 
 QString DiscoveryService::storageKeyForDevice(const DeviceRecord &device) const
 {
-    const QString existingKey = DeviceIdentity::findMatchingKey(devices_, device);
-    if (!existingKey.isEmpty())
-        return existingKey;
-
-    const QString normalizedMac = DeviceIdentity::normalizeMacAddress(device.macAddress);
-    const QString baseKey = !normalizedMac.isEmpty() ? normalizedMac
-        : (!device.ipAddress.trimmed().isEmpty() ? device.ipAddress.trimmed()
-                                                  : device.onvifEndpoint.trimmed());
-    if (baseKey.isEmpty() || !devices_.contains(baseKey))
-        return baseKey;
-
-    // A failed identity match can be intentional: the observation may carry a
-    // conflicting serial/vendor pair while reusing an IP or MAC address. Never
-    // fall back to that occupied key, or the QHash insert would overwrite the
-    // existing camera despite the conflict check.
-    const QString discriminator = QStringList{
-        normalizedMac,
-        device.manufacturer.trimmed().toLower(),
-        device.serialNumber.trimmed().toLower(),
-        device.onvifEndpoint.trimmed().toLower(),
-        device.ipAddress.trimmed()
-    }.join(QLatin1Char('|'));
-    QString uniqueKey = QStringLiteral("identity:") + discriminator;
-    if (discriminator.trimmed().isEmpty())
-        uniqueKey = QStringLiteral("observation:") + QUuid::createUuid().toString(QUuid::WithoutBraces);
-    if (devices_.contains(uniqueKey))
-        uniqueKey += QLatin1Char(':') + QUuid::createUuid().toString(QUuid::WithoutBraces);
-    return uniqueKey;
+    return DeviceIdentity::storageKeyFor(devices_, device);
 }
 
 void DiscoveryService::cancelEnrichmentRequests()
