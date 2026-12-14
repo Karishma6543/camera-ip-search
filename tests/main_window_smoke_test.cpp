@@ -43,6 +43,7 @@ class MainWindowSmokeTest final : public QObject
 private slots:
     void startupShowsOperationHistory();
     void noInventoryDatabaseIsCreated();
+    void preservesMalformedSavedInventoryOnNextObservation();
     void officialOxitaLogoIsBundledAndDisplayed();
     void exposesAllWorkspacesAndAutomationControls();
     void inventoryStartsWithGuidanceAndCompactColumns();
@@ -127,6 +128,38 @@ void MainWindowSmokeTest::liveDevicesExpireAfterDisconnect()
     live->setItem(0, 1, ip);
     QVERIFY(QMetaObject::invokeMethod(timer, "timeout", Qt::DirectConnection));
     QCOMPARE(live->rowCount(), 0);
+}
+
+void MainWindowSmokeTest::preservesMalformedSavedInventoryOnNextObservation()
+{
+    QStandardPaths::setTestModeEnabled(true);
+    const QString directory = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+    QVERIFY(QDir().mkpath(directory));
+    const QString path = directory + QStringLiteral("/saved-inventory.json");
+    const QByteArray corrupt = QByteArrayLiteral("{malformed inventory");
+    {
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        QCOMPARE(file.write(corrupt), qint64(corrupt.size()));
+    }
+
+    MainWindow window;
+    auto *discovery = window.findChild<DiscoveryService *>();
+    QVERIFY(discovery);
+    DeviceRecord observed;
+    observed.id = QStringLiteral("00:11:22:33:44:55");
+    observed.ipAddress = QStringLiteral("192.0.2.10");
+    observed.macAddress = QStringLiteral("00:11:22:33:44:55");
+    observed.manufacturer = QStringLiteral("Oxita");
+    observed.model = QStringLiteral("Test camera");
+    observed.discoverySources << QStringLiteral("ONVIF WS-Discovery");
+    emit discovery->deviceFound(observed);
+
+    QFile preserved(path);
+    QVERIFY(preserved.open(QIODevice::ReadOnly));
+    QCOMPARE(preserved.readAll(), corrupt);
+    preserved.close();
+    QVERIFY(preserved.remove());
 }
 
 void MainWindowSmokeTest::officialOxitaLogoIsBundledAndDisplayed()
