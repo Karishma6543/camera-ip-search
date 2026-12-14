@@ -3088,8 +3088,8 @@ void MainWindow::upsertDevice(DeviceRecord device)
         device.discoverySources.contains(QStringLiteral("ONVIF GetNetworkInterfaces"));
     const bool addressChanged = previousIpItem &&
         previousIpItem->text().trimmed().compare(device.ipAddress.trimmed(), Qt::CaseInsensitive) != 0;
-    const bool clearStaleAddressBoundState = !device.ipv4ConfigurationKnown &&
-        (addressChanged || networkInterfacesUpdated);
+    const bool clearStaleAddressBoundState = addressChanged ||
+        (networkInterfacesUpdated && !device.ipv4ConfigurationKnown);
     const auto keepExistingWhenEmpty = [previousIpItem, ipItem](int role, const QString &incoming) {
         const QString value = incoming.isEmpty() && previousIpItem
             ? previousIpItem->data(role).toString() : incoming;
