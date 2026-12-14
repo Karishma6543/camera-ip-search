@@ -2506,11 +2506,26 @@ void MainWindow::saveInventoryRecord(const DeviceRecord &device)
     safe.networkInterfaceToken.clear();
     safe.reachabilityStatus = QStringLiteral("Not checked");
     safe.reachabilityCheckedAt.clear();
-    if (match >= 0) savedInventory_[match] = safe;
-    else savedInventory_.push_back(safe);
-    QJsonArray entries;for(const auto &item:savedInventory_)entries.append(deviceToJson(item));
-    if(!writeLocalArray(QStringLiteral("saved-inventory.json"),entries))qWarning()<<"Could not persist saved camera inventory";
-    if(savedInventoryTable_){const int row=match>=0?match:savedInventoryTable_->rowCount();if(match<0)savedInventoryTable_->insertRow(row);const QStringList cells{safe.ipAddress,safe.userLabel,safe.manufacturer,safe.model,safe.macAddress,safe.serialNumber,safe.lastSeenAt};for(int col=0;col<cells.size();++col)savedInventoryTable_->setItem(row,col,new QTableWidgetItem(cells.at(col)));}
+
+    QVector<DeviceRecord> nextInventory = savedInventory_;
+    if (match >= 0) nextInventory[match] = safe;
+    else nextInventory.push_back(safe);
+    QJsonArray entries;
+    for (const auto &item : nextInventory) entries.append(deviceToJson(item));
+    if (!writeLocalArray(QStringLiteral("saved-inventory.json"), entries)) {
+        qWarning() << "Could not persist saved camera inventory; the previous file was preserved";
+        updateStatus(tr("Saved inventory was not changed because its local file could not be safely updated."));
+        return;
+    }
+    savedInventory_ = nextInventory;
+    if (savedInventoryTable_) {
+        const int row = match >= 0 ? match : savedInventoryTable_->rowCount();
+        if (match < 0) savedInventoryTable_->insertRow(row);
+        const QStringList cells{safe.ipAddress, safe.userLabel, safe.manufacturer,
+                                safe.model, safe.macAddress, safe.serialNumber, safe.lastSeenAt};
+        for (int col = 0; col < cells.size(); ++col)
+            savedInventoryTable_->setItem(row, col, new QTableWidgetItem(cells.at(col)));
+    }
 }
 
 void MainWindow::exportDiagnosticBundle()
