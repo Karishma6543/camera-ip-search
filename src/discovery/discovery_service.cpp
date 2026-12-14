@@ -437,12 +437,18 @@ void DiscoveryService::verifyDeviceIdentity(
         return;
     }
     const QString expectedSerial = device.serialNumber.trimmed();
-    const QString expectedHardware = device.hardwareId.trimmed();
-    QString expectedMac = device.macAddress;
-    expectedMac.remove(QRegularExpression(QStringLiteral("[^0-9A-Fa-f]")));
-    expectedMac = expectedMac.toUpper();
-    if (expectedSerial.isEmpty() && expectedHardware.isEmpty() && expectedMac.isEmpty()) {
-        callback(false, tr("Sensitive changes are blocked because no previously recorded serial number, hardware ID or MAC address is available for identity verification."));
+    const QString expectedManufacturer = device.manufacturer.trimmed();
+    const QString expectedMac = DeviceIdentity::normalizeMacAddress(device.macAddress);
+    const auto knownIdentityValue = [](const QString &value) {
+        const QString normalized = value.trimmed().toLower();
+        return !normalized.isEmpty() && normalized != QStringLiteral("n/a") &&
+               !normalized.contains(QStringLiteral("unknown")) &&
+               !normalized.contains(QStringLiteral("unverified"));
+    };
+    const bool hasSerialIdentity = knownIdentityValue(expectedSerial) &&
+                                   knownIdentityValue(expectedManufacturer);
+    if (expectedMac.isEmpty() && !hasSerialIdentity) {
+        callback(false, tr("Sensitive changes are blocked because a valid unicast MAC address or a confirmed manufacturer/serial-number pair is required. A hardware ID or IP address alone is not unique enough."));
         return;
     }
 
