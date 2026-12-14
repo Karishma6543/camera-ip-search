@@ -6,8 +6,12 @@ namespace {
 QString normalizedMac(const QString &value)
 {
     QString result = value.trimmed().toUpper();
-    result.remove(QRegularExpression(QStringLiteral("[^0-9A-F]")));
-    if (result.size() != 12 || result == QStringLiteral("000000000000") ||
+    static const QRegularExpression accepted(
+        QStringLiteral("^(?:[0-9A-F]{12}|(?:[0-9A-F]{2}:){5}[0-9A-F]{2}|(?:[0-9A-F]{2}-){5}[0-9A-F]{2}|[0-9A-F]{4}(?:\\.[0-9A-F]{4}){2})$"));
+    if (!accepted.match(result).hasMatch())
+        return {};
+    result.remove(QRegularExpression(QStringLiteral("[:.\\-]")));
+    if (result == QStringLiteral("000000000000") ||
         result == QStringLiteral("FFFFFFFFFFFF"))
         return {};
     bool ok = false;
