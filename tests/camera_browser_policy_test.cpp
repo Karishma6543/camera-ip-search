@@ -1,4 +1,5 @@
 #include "ui/camera_browser_policy.h"
+#include "ui/camera_live_view_dialog.h"
 
 #include <QtTest>
 
@@ -10,6 +11,7 @@ private slots:
     void rejectsCrossHostAndUnsafeNavigation();
     void allowsSameHostResourcesAndWebSockets();
     void rejectsCrossHostResources();
+    void redactsPlaybackCredentialsAndQueryParameters();
 };
 
 void CameraBrowserPolicyTest::allowsCameraHttpAndHttpsNavigation()
@@ -51,6 +53,18 @@ void CameraBrowserPolicyTest::rejectsCrossHostResources()
         QUrl(QStringLiteral("https://example.com/tracker.js")), QStringLiteral("192.168.1.20")));
     QVERIFY(!CameraBrowserPolicy::allowsResourceRequest(
         QUrl(QStringLiteral("file:///tmp/config")), QStringLiteral("192.168.1.20")));
+}
+
+void CameraBrowserPolicyTest::redactsPlaybackCredentialsAndQueryParameters()
+{
+    const QString message = QStringLiteral(
+        "Could not open rtsp://operator:secret-value@192.0.2.10:554/live?token=private-token");
+    const QString safe = CameraLiveViewDialog::redactPlaybackError(message);
+    QVERIFY(!safe.contains(QStringLiteral("operator")));
+    QVERIFY(!safe.contains(QStringLiteral("secret-value")));
+    QVERIFY(!safe.contains(QStringLiteral("private-token")));
+    QVERIFY(safe.contains(QStringLiteral("192.0.2.10:554/live")));
+    QVERIFY(safe.contains(QStringLiteral("[REDACTED]")));
 }
 
 QTEST_MAIN(CameraBrowserPolicyTest)
