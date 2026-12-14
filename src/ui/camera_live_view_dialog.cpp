@@ -8,9 +8,22 @@
 #include <QMediaPlayer>
 #include <QMessageBox>
 #include <QPushButton>
+#include <QRegularExpression>
 #include <QUrl>
 #include <QVBoxLayout>
 #include <QVideoWidget>
+
+QString CameraLiveViewDialog::redactPlaybackError(const QString &message)
+{
+    QString safe = message;
+    static const QRegularExpression userInfo(
+        QStringLiteral(R"((rtsp(?:s)?://)[^/\s@]+@)"),
+        QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression query(QStringLiteral(R"(\?[^#\s]*)"));
+    safe.replace(userInfo, QStringLiteral(R"(\1[REDACTED]@)"));
+    safe.replace(query, QStringLiteral("?[REDACTED]"));
+    return safe;
+}
 
 CameraLiveViewDialog::CameraLiveViewDialog(const QString &cameraIp, QWidget *parent)
     : QDialog(parent), cameraIp_(cameraIp.trimmed())
@@ -73,7 +86,7 @@ CameraLiveViewDialog::CameraLiveViewDialog(const QString &cameraIp, QWidget *par
     });
     connect(player_, &QMediaPlayer::errorOccurred, this,
             [this](QMediaPlayer::Error, const QString &message) {
-        status_->setText(tr("Playback error: %1").arg(message));
+        status_->setText(tr("Playback error: %1").arg(redactPlaybackError(message)));
     });
 }
 
