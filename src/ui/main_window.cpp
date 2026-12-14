@@ -425,17 +425,20 @@ QString inventoryIdentity(const DeviceRecord &d)
     const QString mac = DeviceIdentity::normalizeMacAddress(d.macAddress);
     const QString serial = d.serialNumber.trimmed().toLower();
     const QString manufacturer = d.manufacturer.trimmed().toLower();
+    const bool knownSerial = !serial.isEmpty() && serial != QStringLiteral("unknown") &&
+        serial != QStringLiteral("n/a") && !serial.contains(QStringLiteral("unknown")) &&
+        !serial.contains(QStringLiteral("unverified"));
+    const bool knownManufacturer = !manufacturer.isEmpty() &&
+        manufacturer != QStringLiteral("unknown") &&
+        manufacturer != QStringLiteral("n/a") &&
+        !manufacturer.contains(QStringLiteral("unknown")) &&
+        !manufacturer.contains(QStringLiteral("unverified"));
     if (!mac.isEmpty()) {
-        const bool knownSerial = !serial.isEmpty() && serial != QStringLiteral("unknown") &&
-            serial != QStringLiteral("n/a") && !serial.contains(QStringLiteral("unknown")) &&
-            !serial.contains(QStringLiteral("unverified")) && !manufacturer.isEmpty() &&
-            manufacturer != QStringLiteral("unknown") &&
-            manufacturer != QStringLiteral("n/a") &&
-            !manufacturer.contains(QStringLiteral("unknown")) &&
-            !manufacturer.contains(QStringLiteral("unverified"));
         return QStringLiteral("mac:") + mac +
-            (knownSerial ? QStringLiteral("|serial:") + manufacturer + QLatin1Char(':') + serial
-                         : QString());
+            (knownSerial
+                 ? QStringLiteral("|serial:") + serial +
+                       (knownManufacturer ? QStringLiteral("|vendor:") + manufacturer : QString())
+                 : QString());
     }
     if (!serial.isEmpty() && !manufacturer.isEmpty() &&
         manufacturer != QStringLiteral("unknown") &&
