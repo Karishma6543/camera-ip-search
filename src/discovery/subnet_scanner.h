@@ -62,6 +62,7 @@ private:
         QPointer<QProcess> process;
         QString ip;
         QString interfaceName;
+        QHostAddress sourceAddress;
     };
     struct Probe {
         QPointer<QTcpSocket> socket;
@@ -69,6 +70,7 @@ private:
         QString ip;
         quint16 port{0};
         QString interfaceName;
+        QHostAddress sourceAddress;
     };
     void schedule();
     void launchProbe(const PendingProbe &task);
