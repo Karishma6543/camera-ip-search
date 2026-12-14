@@ -14,6 +14,7 @@ Implemented in source:
 - SSDP/UPnP M-SEARCH discovery and bounded response parsing for gateway, printer and other UPnP advertisements.
 - Evidence-based device classification (Camera, NVR, Router, Switch, Printer, Computer, Unknown) with confidence labels and combined type/manufacturer/reachability filters.
 - TCP reachability checks.
+- Manual RTSP/RTSPS live preview through Qt Multimedia; the operator supplies the model-specific path and credentials remain session-only. Physical stream/codec compatibility remains unvalidated; recording is not included.
 - App-private JSON saved inventory for confirmed discovered devices and bounded operation history; temporary manual candidates, local labels and CSV export.
 - Atomic `QSaveFile` writes. Malformed or unsupported existing JSON files are preserved rather than overwritten. Versioned schema migration, backup/restore and user-facing recovery are not implemented.
 - Guarded ONVIF static IPv4 request with read-back verification of selected interface address, subnet prefix and DHCP-disabled state; when a gateway is supplied, gateway is set and verified by a second GetNetworkInterfaces read-back (PR #28 merged; CI passed on PR head).
