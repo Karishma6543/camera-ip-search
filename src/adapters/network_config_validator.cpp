@@ -6,8 +6,10 @@ namespace {
 bool parseIpv4(const QString &text, quint32 *value)
 {
     QHostAddress address;
-    if (!address.setAddress(text.trimmed()) ||
-        address.protocol() != QAbstractSocket::IPv4Protocol)
+    const QString normalized = text.trimmed();
+    if (!address.setAddress(normalized) ||
+        address.protocol() != QAbstractSocket::IPv4Protocol ||
+        address.toString() != normalized)
         return false;
     if (value) *value = address.toIPv4Address();
     return true;
