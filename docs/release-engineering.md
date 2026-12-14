@@ -29,7 +29,7 @@ Signing secrets and certificates must be stored in GitHub environment secrets or
 
 ## Data safety
 
-The inventory and application settings must survive supported upgrades. Uninstall must not silently delete user inventory. A rollback must not downgrade the database schema destructively; use a backup created before upgrade and test restoration.
+The inventory and application settings must survive supported upgrades. Uninstall must not silently delete user inventory. The current application uses app-private JSON files and has no application-managed backup/restore or schema migration. Before release, implement and test a versioned data format, backup/restore and upgrade/rollback preservation; do not assume an OS package rollback protects user data.
 
 ## Release channels
 
