@@ -17,7 +17,7 @@ See:
 
 - C++20 and Qt 6 Widgets for the desktop UI
 - Qt Network for UDP discovery, TCP reachability and ONVIF HTTP/SOAP requests
-- Qt SQL with SQLite for local, non-sensitive inventory and operation history
+- Qt Core `QSaveFile` and JSON for app-private saved inventory and bounded operation history
 - Qt Concurrent for bounded asynchronous application work
 - CMake and Qt Test
 - Python 3.12+ for deterministic simulator fixture tests
@@ -74,9 +74,9 @@ Discovery is local-link IPv4 only; multicast and limited broadcast do not cross 
 - Bound network response sizes and use explicit timeouts/cancellation.
 - Treat malformed, stale, oversized and ambiguous responses as failures or Unknown.
 - Do not log credentials, tokens or raw sensitive SOAP payloads.
-- SQLite integrity is checked before schema migration; migrations are transactional and versioned.
+- JSON writes use atomic file replacement. Malformed or unsupported existing JSON files are preserved rather than silently overwritten; schema versioning and backup/restore are not implemented.
 - Simulator and loopback tests supplement, but do not replace, physical-network and hardware acceptance.
 
 ## Implementation status
 
-The repository includes the pre-production discovery, inventory, diagnostics, safety-preflight and automated test foundations described above. It is not production-certified. Exact-model camera interoperability, physical-interface multicast/broadcast, credential security, TLS/WS-Security, backup/restore and interrupted/disk-full recovery, release packaging and hardware-specific state-changing operations still require validation or implementation.
+The repository includes the pre-production discovery, inventory, diagnostics, safety-preflight and automated test foundations described above. It is not production-certified. Exact-model camera interoperability, physical-interface multicast/broadcast, credential security, TLS/WS-Security, JSON schema versioning, backup/restore and interrupted/disk-full recovery, release packaging and hardware-specific state-changing operations still require validation or implementation.
