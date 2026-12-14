@@ -36,7 +36,7 @@ The two workspaces deliberately have different meanings: the live table answers 
 
 ## Implemented in this build
 
-- Enumerates active, non-loopback IPv4 network interfaces and allows selection of one interface or all eligible active IPv4 interfaces for discovery.
+- Enumerates active, non-loopback IPv4 network interfaces. Primary Discover always uses all eligible adapters; the interface selector scopes explicit subnet scans and interface-bound operations.
 - Sends ONVIF WS-Discovery probes (UDP 3702).
 - Sends the project's Contract B discovery probe (UDP 9988) for Oxita firmware only.
 - Sends SSDP/UPnP M-SEARCH and parses bounded responses; SSDP LOCATION values are treated as untrusted metadata and are not fetched.
