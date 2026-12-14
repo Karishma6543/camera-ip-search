@@ -22,12 +22,15 @@ public:
         QNetworkInterface interface;
         QNetworkAddressEntry address;
     };
-    // maxHosts selects the per-subnet window (capped at 4096). Larger
+    // maxHosts selects the per-subnet window (capped at 1024). Larger
     // subnets scan a window around the interface address. maxHosts=0 requests
-    // a full scan only when the subnet has at most 4096 usable hosts.
+    // a full scan only when the subnet has at most 1024 usable hosts.
+    // includeDeepScan=false is used by the primary Discover action; the
+    // explicit Scan subnet action enables the broader service-port phase.
     bool start(const QNetworkInterface &interface, const QNetworkAddressEntry &entry,
-               quint32 maxHosts = 4096);
-    bool start(const QVector<InterfaceTarget> &targets, quint32 maxHosts = 4096);
+               quint32 maxHosts = 1024, bool includeDeepScan = true);
+    bool start(const QVector<InterfaceTarget> &targets, quint32 maxHosts = 1024,
+               bool includeDeepScan = true);
     static QString probeIdentityKey(const QString &ipv4Address, quint16 port);
     static bool isUsableSubnet(const QNetworkAddressEntry &entry);
     // Adds a discovered TCP port once; useful when several probes identify one host.
@@ -88,5 +91,5 @@ private:
     int totalProbes_{0};
     int noResponseProbes_{0};
     int sourceBindFailures_{0};
-    int maxConcurrent_{48};
+    int maxConcurrent_{96};
 };
