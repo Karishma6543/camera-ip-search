@@ -17,6 +17,10 @@ public:
     explicit CameraLiveViewDialog(const QString &cameraIp, QWidget *parent = nullptr);
     ~CameraLiveViewDialog() override;
 
+    // Media backends may include the complete RTSP URL in error messages.
+    // Never expose camera credentials or query parameters in the UI.
+    static QString redactPlaybackError(const QString &message);
+
 private:
     void startPlayback();
     void stopPlayback();
