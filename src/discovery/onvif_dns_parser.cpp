@@ -51,7 +51,11 @@ bool OnvifDnsParser::parseIpv4DnsAddress(const QByteArray &payload, QString *add
     if (xml.hasError() || !responseSeen) {
         setError(error, QStringLiteral("Malformed or unexpected GetDNS response.")); return false;
     }
-    *address = !manual.isEmpty() ? manual : dhcp;
+    // The mode flag identifies which list is active. An inactive manual
+    // entry must never override a DHCP-provided DNS address (or vice versa).
+    // If an older camera omits the mode, retain the best-effort legacy fallback.
+    *address = modeSeen ? (dhcpMode ? dhcp : manual)
+                        : (!manual.isEmpty() ? manual : dhcp);
     if (fromDhcp) {
         if (!modeSeen) {
             setError(error, QStringLiteral("GetDNS response did not include a valid FromDHCP mode."));

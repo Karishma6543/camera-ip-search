@@ -1510,33 +1510,16 @@ void DiscoveryService::handleOnvifDns(QNetworkReply *reply, const QString &devic
     if (!success || payload.isEmpty() || payload.size() > 1024 * 1024)
         return;
 
-    QXmlStreamReader xml(payload);
-    QStringList path;
-    QString manualDnsAddress;
-    QString dhcpDnsAddress;
-    while (!xml.atEnd()) {
-        xml.readNext();
-        if (xml.isStartElement()) {
-            path.append(xml.name().toString());
-            const QString joined = path.join(QLatin1Char('/'));
-            if (joined.endsWith(QStringLiteral("/DNSManual/IPv4Address"))) {
-                manualDnsAddress = xml.readElementText(QXmlStreamReader::SkipChildElements).trimmed();
-                path.removeLast();
-            } else if (joined.endsWith(QStringLiteral("/DNSFromDHCP/IPv4Address"))) {
-                dhcpDnsAddress = xml.readElementText(QXmlStreamReader::SkipChildElements).trimmed();
-                path.removeLast();
-            }
-        } else if (xml.isEndElement() && !path.isEmpty()) {
-            path.removeLast();
-        }
-    }
-    if (xml.hasError()) return;
-    const QString dnsAddress = !manualDnsAddress.isEmpty() ? manualDnsAddress : dhcpDnsAddress;
-    if (!dnsAddress.isEmpty()) {
-        DeviceRecord &device = devices_[deviceKey];
-        device.ipv4DnsServer = dnsAddress;
-        if (!device.discoverySources.contains(QStringLiteral("ONVIF GetDNS")))
-            device.discoverySources << QStringLiteral("ONVIF GetDNS");
-        emit deviceFound(device);
-    }
+    QString dnsAddress;
+    QString parseError;
+    if (!OnvifDnsParser::parseIpv4DnsAddress(payload, &dnsAddress, &parseError))
+        return;
+
+    // A successful response with a known DHCP/manual mode but no active DNS
+    // address clears stale inventory data instead of retaining an inactive one.
+    DeviceRecord &device = devices_[deviceKey];
+    device.ipv4DnsServer = dnsAddress;
+    if (!device.discoverySources.contains(QStringLiteral("ONVIF GetDNS")))
+        device.discoverySources << QStringLiteral("ONVIF GetDNS");
+    emit deviceFound(device);
 }
