@@ -37,7 +37,7 @@ public:
                     peer->setProperty("handled", true);
                     const QByteArray soap = request.mid(headerEnd + 4, bodyLength);
                     const QByteArray body = soap.contains("GetDeviceInformation")
-                        ? QByteArrayLiteral("<Envelope><GetDeviceInformationResponse><SerialNumber>test-serial</SerialNumber><HardwareId>test-hardware</HardwareId></GetDeviceInformationResponse></Envelope>")
+                        ? QByteArrayLiteral("<Envelope><GetDeviceInformationResponse><Manufacturer>Test Vendor</Manufacturer><SerialNumber>test-serial</SerialNumber><HardwareId>test-hardware</HardwareId></GetDeviceInformationResponse></Envelope>")
                         : (respond ? respond(soap) : QByteArray());
                     const QByteArray response = QByteArrayLiteral(
                         "HTTP/1.1 200 OK\r\nContent-Type: application/soap+xml\r\nContent-Length: ")
@@ -89,6 +89,7 @@ DeviceRecord onvifDevice(const QString &endpoint)
     device.ipAddress = QStringLiteral("127.0.0.1");
     device.deviceServiceUrl = endpoint;
     device.networkInterfaceToken = QStringLiteral("lan");
+    device.manufacturer = QStringLiteral("Test Vendor");
     device.serialNumber = QStringLiteral("test-serial");
     device.hardwareId = QStringLiteral("test-hardware");
     device.onvifEndpoint = QStringLiteral("urn:uuid:network-write-integration");
