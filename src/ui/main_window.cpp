@@ -2910,28 +2910,45 @@ void MainWindow::upsertDevice(DeviceRecord device)
             ? ipItem->data(Qt::UserRole + 2).toString().trimmed() : QString();
         const QString incomingMac = device.macAddress.trimmed();
         const QString incomingEndpoint = device.onvifEndpoint.trimmed();
-        const auto normalizeMac = [](QString value) {
-            value = value.trimmed().toUpper();
-            value.replace(QLatin1Char('-'), QLatin1Char(':'));
-            return value;
-        };
-        const QString normalizedExistingMac = normalizeMac(existingMac);
-        const QString normalizedIncomingMac = normalizeMac(incomingMac);
+        const QString normalizedExistingMac = DeviceIdentity::normalizeMacAddress(existingMac);
+        const QString normalizedIncomingMac = DeviceIdentity::normalizeMacAddress(incomingMac);
         const bool compatibleMac = normalizedExistingMac.isEmpty() ||
             normalizedIncomingMac.isEmpty() ||
             normalizedExistingMac == normalizedIncomingMac;
         const bool sameMac = !normalizedIncomingMac.isEmpty() &&
             normalizedIncomingMac == normalizedExistingMac;
-        const bool sameEndpoint = compatibleMac && !incomingEndpoint.isEmpty() &&
+        const auto knownIdentityValue = [](const QString &value) {
+            const QString normalized = value.trimmed().toLower();
+            return !normalized.isEmpty() && normalized != QStringLiteral("n/a") &&
+                !normalized.contains(QStringLiteral("unknown")) &&
+                !normalized.contains(QStringLiteral("unverified"));
+        };
+        const QString existingSerial = serialItem ? serialItem->text().trimmed() : QString();
+        const QString existingManufacturer = manufacturerItem ? manufacturerItem->text().trimmed() : QString();
+        const bool existingSerialKnown = knownIdentityValue(existingSerial);
+        const bool incomingSerialKnown = knownIdentityValue(device.serialNumber);
+        const bool existingManufacturerKnown = knownIdentityValue(existingManufacturer);
+        const bool incomingManufacturerKnown = knownIdentityValue(device.manufacturer);
+        const bool serialConflict = existingSerialKnown && incomingSerialKnown &&
+            (existingSerial.compare(device.serialNumber.trimmed(), Qt::CaseInsensitive) != 0 ||
+             (existingManufacturerKnown && incomingManufacturerKnown &&
+              existingManufacturer.compare(device.manufacturer.trimmed(), Qt::CaseInsensitive) != 0));
+        const bool sameSerial = existingSerialKnown && incomingSerialKnown &&
+            existingManufacturerKnown && incomingManufacturerKnown &&
+            existingSerial.compare(device.serialNumber.trimmed(), Qt::CaseInsensitive) == 0 &&
+            existingManufacturer.compare(device.manufacturer.trimmed(), Qt::CaseInsensitive) == 0;
+        const bool existingHasStrongIdentity = !normalizedExistingMac.isEmpty() ||
+            (existingSerialKnown && existingManufacturerKnown);
+        const bool incomingHasStrongIdentity = !normalizedIncomingMac.isEmpty() ||
+            (incomingSerialKnown && incomingManufacturerKnown);
+        const bool unrelatedStrongIdentities = existingHasStrongIdentity &&
+            incomingHasStrongIdentity && !sameMac && !sameSerial;
+        const bool sameEndpoint = compatibleMac && !serialConflict &&
+            !unrelatedStrongIdentities && !incomingEndpoint.isEmpty() &&
             !existingEndpoint.isEmpty() &&
             incomingEndpoint.compare(existingEndpoint, Qt::CaseInsensitive) == 0;
-        const bool sameSerial = compatibleMac && !device.serialNumber.trimmed().isEmpty() && serialItem &&
-            !serialItem->text().trimmed().isEmpty() && manufacturerItem &&
-            !manufacturerItem->text().trimmed().isEmpty() &&
-            device.serialNumber.trimmed().compare(serialItem->text().trimmed(), Qt::CaseInsensitive) == 0 &&
-            device.manufacturer.trimmed().compare(manufacturerItem->text().trimmed(), Qt::CaseInsensitive) == 0;
-        const bool sameIpWithoutIdentityConflict = compatibleMac &&
-            !device.ipAddress.trimmed().isEmpty() &&
+        const bool sameIpWithoutIdentityConflict = compatibleMac && !serialConflict &&
+            !unrelatedStrongIdentities && !device.ipAddress.trimmed().isEmpty() &&
             existingIp.compare(device.ipAddress.trimmed(), Qt::CaseInsensitive) == 0;
         if (sameMac || sameEndpoint || sameSerial || sameIpWithoutIdentityConflict) {
             row = i;
