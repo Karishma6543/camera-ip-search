@@ -437,12 +437,18 @@ void DiscoveryService::verifyDeviceIdentity(
         return;
     }
     const QString expectedSerial = device.serialNumber.trimmed();
-    const QString expectedHardware = device.hardwareId.trimmed();
-    QString expectedMac = device.macAddress;
-    expectedMac.remove(QRegularExpression(QStringLiteral("[^0-9A-Fa-f]")));
-    expectedMac = expectedMac.toUpper();
-    if (expectedSerial.isEmpty() && expectedHardware.isEmpty() && expectedMac.isEmpty()) {
-        callback(false, tr("Sensitive changes are blocked because no previously recorded serial number, hardware ID or MAC address is available for identity verification."));
+    const QString expectedManufacturer = device.manufacturer.trimmed();
+    const QString expectedMac = DeviceIdentity::normalizeMacAddress(device.macAddress);
+    const auto knownIdentityValue = [](const QString &value) {
+        const QString normalized = value.trimmed().toLower();
+        return !normalized.isEmpty() && normalized != QStringLiteral("n/a") &&
+               !normalized.contains(QStringLiteral("unknown")) &&
+               !normalized.contains(QStringLiteral("unverified"));
+    };
+    const bool hasSerialIdentity = knownIdentityValue(expectedSerial) &&
+                                   knownIdentityValue(expectedManufacturer);
+    if (expectedMac.isEmpty() && !hasSerialIdentity) {
+        callback(false, tr("Sensitive changes are blocked because a valid unicast MAC address or a confirmed manufacturer/serial-number pair is required. A hardware ID or IP address alone is not unique enough."));
         return;
     }
 
@@ -458,7 +464,7 @@ void DiscoveryService::verifyDeviceIdentity(
     QNetworkReply *reply = postOnvifRequest(request, soap);
     guardOnvifReply(reply);
     connect(reply, &QNetworkReply::finished, this,
-            [this, reply, device, expectedSerial, expectedHardware, expectedMac, callback] {
+            [this, reply, device, expectedSerial, expectedManufacturer, expectedMac, hasSerialIdentity, knownIdentityValue, callback] {
         const QByteArray payload = reply->readAll();
         const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
         const bool transportOk = reply->error() == QNetworkReply::NoError && status >= 200 && status < 300;
@@ -474,7 +480,7 @@ void DiscoveryService::verifyDeviceIdentity(
         }
 
         QXmlStreamReader xml(payload);
-        QString actualSerial, actualHardware;
+        QString actualSerial, actualManufacturer;
         bool responseSeen = false;
         while (!xml.atEnd()) {
             xml.readNext();
@@ -482,24 +488,30 @@ void DiscoveryService::verifyDeviceIdentity(
             const QString name = xml.name().toString();
             if (name == QStringLiteral("GetDeviceInformationResponse")) responseSeen = true;
             else if (name == QStringLiteral("SerialNumber")) actualSerial = xml.readElementText().trimmed();
-            else if (name == QStringLiteral("HardwareId")) actualHardware = xml.readElementText().trimmed();
+            else if (name == QStringLiteral("Manufacturer")) actualManufacturer = xml.readElementText().trimmed();
         }
         if (xml.hasError() || !responseSeen) {
             callback(false, tr("Fresh ONVIF device identity response was malformed; sensitive operation was blocked."));
             return;
         }
-        if (!expectedSerial.isEmpty() &&
-            (actualSerial.isEmpty() || actualSerial != expectedSerial)) {
+        if (knownIdentityValue(expectedSerial) &&
+            (!knownIdentityValue(actualSerial) ||
+             actualSerial.compare(expectedSerial, Qt::CaseInsensitive) != 0)) {
             callback(false, tr("Camera serial number changed or could not be confirmed. Sensitive operation was blocked."));
             return;
         }
-        if (!expectedHardware.isEmpty() &&
-            (actualHardware.isEmpty() || actualHardware != expectedHardware)) {
-            callback(false, tr("Camera hardware ID changed or could not be confirmed. Sensitive operation was blocked."));
+        if (knownIdentityValue(expectedManufacturer) &&
+            (!knownIdentityValue(actualManufacturer) ||
+             actualManufacturer.compare(expectedManufacturer, Qt::CaseInsensitive) != 0)) {
+            callback(false, tr("Camera manufacturer changed or could not be confirmed. Sensitive operation was blocked."));
             return;
         }
-        if (!expectedSerial.isEmpty() || !expectedHardware.isEmpty()) {
-            callback(true, tr("Fresh ONVIF serial/hardware identity matched the selected camera."));
+        if (hasSerialIdentity && expectedMac.isEmpty()) {
+            callback(true, tr("Fresh ONVIF manufacturer and serial identity matched the selected camera."));
+            return;
+        }
+        if (expectedMac.isEmpty()) {
+            callback(false, tr("A valid MAC address or manufacturer/serial identity is required; hardware ID alone is not sufficient."));
             return;
         }
 
@@ -536,11 +548,10 @@ void DiscoveryService::verifyDeviceIdentity(
                 } else if (reader.isStartElement() && reader.name() == QStringLiteral("HwAddress")) {
                     mac = reader.readElementText().trimmed();
                 } else if (reader.isEndElement() && reader.name() == QStringLiteral("NetworkInterface")) {
-                    QString normalized = mac;
-                    normalized.remove(QRegularExpression(QStringLiteral("[^0-9A-Fa-f]")));
+                    const QString normalized = DeviceIdentity::normalizeMacAddress(mac);
                     if ((device.networkInterfaceToken.isEmpty() ||
                          token == device.networkInterfaceToken) &&
-                        normalized.toUpper() == expectedMac) {
+                        normalized == expectedMac) {
                         matched = true;
                         break;
                     }
