@@ -17,6 +17,7 @@ class DiscoveryWireIntegrationTest final : public QObject
     Q_OBJECT
 private slots:
     void contractBUdpRoundTripUsesSequenceAndSource();
+    void contractBReportsUninitializedOxitaCamera();
     void onvifUdpRoundTripAcceptsSameHostServiceEndpoint();
     void tcpCandidateProbeConnectsToListeningService();
     void onvifMulticastDatagramReachesJoinedInterface();
@@ -79,6 +80,35 @@ void DiscoveryWireIntegrationTest::contractBUdpRoundTripUsesSequenceAndSource()
     QVERIFY(!DiscoveryParser::parseProjectResponse(
         receivedResponse.data(), 42, receivedResponse.senderAddress(),
         QStringLiteral("loopback-test"), &record));
+}
+
+void DiscoveryWireIntegrationTest::contractBReportsUninitializedOxitaCamera()
+{
+    const QJsonObject device{
+        {QStringLiteral("mac"), QStringLiteral("02:00:00:00:00:73")},
+        {QStringLiteral("ipv4"), QStringLiteral("169.254.12.73")},
+        {QStringLiteral("http_port"), 8080},
+        {QStringLiteral("rtsp_port"), 554},
+        {QStringLiteral("soc"), QStringLiteral("OXITA-REFERENCE")},
+        {QStringLiteral("firmware_version"), QStringLiteral("0.1-test")},
+        {QStringLiteral("activated"), false}
+    };
+    const QByteArray response = QJsonDocument(QJsonObject{
+        {QStringLiteral("magic"), QStringLiteral("CAM_DISCOVER")},
+        {QStringLiteral("version"), 1},
+        {QStringLiteral("seq"), 73},
+        {QStringLiteral("cmd"), QStringLiteral("PROBE_RESPONSE")},
+        {QStringLiteral("device"), device}
+    }).toJson(QJsonDocument::Compact);
+
+    DeviceRecord record;
+    QVERIFY(DiscoveryParser::parseProjectResponse(
+        response, 73, QHostAddress(QStringLiteral("169.254.12.73")),
+        QStringLiteral("ethernet-test"), &record));
+    QCOMPARE(record.ipAddress, QStringLiteral("169.254.12.73"));
+    QCOMPARE(record.activationState, QStringLiteral("Not activated"));
+    QCOMPARE(record.manufacturer, QStringLiteral("Oxita"));
+    QCOMPARE(record.model, QStringLiteral("OXITA-REFERENCE"));
 }
 
 void DiscoveryWireIntegrationTest::onvifUdpRoundTripAcceptsSameHostServiceEndpoint()
