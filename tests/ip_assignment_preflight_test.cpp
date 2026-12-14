@@ -16,7 +16,7 @@ private slots:
     void blocksProbeExceptions();
     void rejectsDuplicateTargets();
     void rejectsNonCanonicalAndReservedTargets();
-    void normalizesReservedAddressRepresentations();
+    void rejectsNonCanonicalReservedAddressRepresentations();
 };
 
 void IpAssignmentPreflightTest::allowsOnlyVerifiedClearAddresses()
@@ -146,7 +146,7 @@ void IpAssignmentPreflightTest::rejectsNonCanonicalAndReservedTargets()
     QVERIFY(!probeCalled);
 }
 
-void IpAssignmentPreflightTest::normalizesReservedAddressRepresentations()
+void IpAssignmentPreflightTest::rejectsNonCanonicalReservedAddressRepresentations()
 {
     const QList<IpAssignmentTarget> plan{
         {QStringLiteral("cam-a"), {}, QStringLiteral("192.168.1.20")}
@@ -158,7 +158,7 @@ void IpAssignmentPreflightTest::normalizesReservedAddressRepresentations()
             probeCalled = true;
             return IpAddressProbeResult{IpAddressProbeState::Clear, {}};
         });
-    QCOMPARE(results.first().state, IpAssignmentPreflightState::AddressConflict);
+    QCOMPARE(results.first().state, IpAssignmentPreflightState::InvalidPlan);
     QVERIFY(!probeCalled);
 }
 
