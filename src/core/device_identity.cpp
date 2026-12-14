@@ -87,6 +87,14 @@ QString findMatchingKey(const QHash<QString, DeviceRecord> &devices,
         // DHCP reassignment or stale inventory row shares an IPv4 address.
         if (!mac.isEmpty() && !knownMac.isEmpty() && mac != knownMac)
             continue;
+
+        const bool conflictingSerials =
+            !serial.isEmpty() && !known.serialNumber.trimmed().isEmpty() &&
+            isKnownValue(manufacturer) && isKnownValue(known.manufacturer) &&
+            (!sameNonEmpty(serial, known.serialNumber) ||
+             !sameNonEmpty(manufacturer, known.manufacturer));
+        if (conflictingSerials)
+            continue;
         return it.key();
     }
     return {};
