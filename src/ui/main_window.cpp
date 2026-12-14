@@ -2455,7 +2455,9 @@ void MainWindow::saveInventoryRecord(const DeviceRecord &device)
             }
         }
     }
-    DeviceRecord safe = device;
+    DeviceRecord safe = match >= 0
+        ? DeviceIdentity::mergeObservations(savedInventory_.at(match), device)
+        : device;
     if (match >= 0 && safe.userLabel.trimmed().isEmpty())
         safe.userLabel = savedInventory_.at(match).userLabel;
     safe.networkInterfaceToken.clear();
