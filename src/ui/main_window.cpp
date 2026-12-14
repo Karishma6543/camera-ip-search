@@ -355,20 +355,39 @@ QString localStorePath(const QString &name)
     if (directory.isEmpty() || !QDir().mkpath(directory)) return {};
     return directory + QLatin1Char('/') + name;
 }
-QJsonArray readLocalArray(const QString &name)
+bool readLocalArray(const QString &name, QJsonArray *array)
 {
+    if (!array) return false;
     const QString path = localStorePath(name);
-    if (path.isEmpty()) return {};
+    if (path.isEmpty()) return false;
     QFile file(path);
-    if (!file.open(QIODevice::ReadOnly)) return {};
+    if (!file.exists()) {
+        *array = {};
+        return true;
+    }
+    if (!file.open(QIODevice::ReadOnly)) return false;
     QJsonParseError error;
     const QJsonDocument document = QJsonDocument::fromJson(file.readAll(), &error);
-    return error.error == QJsonParseError::NoError && document.isArray() ? document.array() : QJsonArray{};
+    if (error.error != QJsonParseError::NoError || !document.isArray())
+        return false;
+    *array = document.array();
+    return true;
 }
 bool writeLocalArray(const QString &name, const QJsonArray &array)
 {
     const QString path = localStorePath(name);
     if (path.isEmpty()) return false;
+
+    // Never replace a damaged or unknown-format store with an empty snapshot.
+    QFile existing(path);
+    if (existing.exists()) {
+        if (!existing.open(QIODevice::ReadOnly)) return false;
+        QJsonParseError error;
+        const QJsonDocument previous = QJsonDocument::fromJson(existing.readAll(), &error);
+        if (error.error != QJsonParseError::NoError || !previous.isArray())
+            return false;
+    }
+
     QSaveFile file(path);
     if (!file.open(QIODevice::WriteOnly)) return false;
     if (file.write(QJsonDocument(array).toJson(QJsonDocument::Compact)) < 0) return false;
@@ -2421,7 +2440,12 @@ void MainWindow::refreshOperationHistory()
 {
     if (!historyTable_) return;
     historyTable_->setRowCount(0);
-    for (const auto &value : readLocalArray(QStringLiteral("operation-history.json"))) {
+    QJsonArray history;
+    if (!readLocalArray(QStringLiteral("operation-history.json"), &history)) {
+        qWarning() << "Could not read operation history; the existing file was preserved";
+        return;
+    }
+    for (const auto &value : history) {
         if (!value.isArray()) continue;
         const QJsonArray fields=value.toArray(); if(fields.size()!=5) continue;
         const int row=historyTable_->rowCount(); historyTable_->insertRow(row);
@@ -2439,7 +2463,23 @@ void MainWindow::loadSavedInventory()
 {
     if(!savedInventoryTable_) return;
     savedInventory_.clear(); savedInventoryTable_->setRowCount(0);
-    for(const auto &value:readLocalArray(QStringLiteral("saved-inventory.json"))){if(!value.isObject())continue;const DeviceRecord d=deviceFromJson(value.toObject());if(d.ipAddress.isEmpty())continue;savedInventory_.push_back(d);const int row=savedInventoryTable_->rowCount();savedInventoryTable_->insertRow(row);const QStringList cells{d.ipAddress,d.userLabel,d.manufacturer,d.model,d.macAddress,d.serialNumber,d.lastSeenAt};for(int col=0;col<cells.size();++col)savedInventoryTable_->setItem(row,col,new QTableWidgetItem(cells.at(col)));}
+    QJsonArray inventory;
+    if (!readLocalArray(QStringLiteral("saved-inventory.json"), &inventory)) {
+        qWarning() << "Could not read saved inventory; the existing file was preserved";
+        return;
+    }
+    for (const auto &value : inventory) {
+        if (!value.isObject()) continue;
+        const DeviceRecord d = deviceFromJson(value.toObject());
+        if (d.ipAddress.isEmpty()) continue;
+        savedInventory_.push_back(d);
+        const int row = savedInventoryTable_->rowCount();
+        savedInventoryTable_->insertRow(row);
+        const QStringList cells{d.ipAddress, d.userLabel, d.manufacturer, d.model,
+                                d.macAddress, d.serialNumber, d.lastSeenAt};
+        for (int col = 0; col < cells.size(); ++col)
+            savedInventoryTable_->setItem(row, col, new QTableWidgetItem(cells.at(col)));
+    }
 }
 void MainWindow::saveInventoryRecord(const DeviceRecord &device)
 {
