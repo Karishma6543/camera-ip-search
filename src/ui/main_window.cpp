@@ -1641,16 +1641,17 @@ void MainWindow::buildUi()
         dialog.setWindowTitle(tr("Application settings"));
         dialog.setMinimumWidth(460);
         auto *layout = new QVBoxLayout(&dialog);
-        auto *heading = new QLabel(tr("Live-only discovery"), &dialog);
+        auto *heading = new QLabel(tr("Local application data"), &dialog);
         heading->setObjectName(QStringLiteral("sectionTitle"));
         layout->addWidget(heading);
         layout->addWidget(mutedLabel(
-            tr("Discovered devices are held only in memory for the active scan session. No device inventory database, saved inventory or scan history is created. Stopping discovery clears the results."),
+            tr("Live scan results are session-only. Confirmed device metadata and recent operation history are stored in app-private JSON files (saved-inventory.json and operation-history.json). Saved inventory is historical, not a live reachability result. Camera passwords and session-scoped ONVIF interface tokens are not persisted."),
             &dialog));
         layout->addWidget(mutedLabel(
-            tr("Application version: %1\nSelected scan interface: %2")
+            tr("Application version: %1\nSelected scan interface: %2\nApplication data folder: %3")
                 .arg(QCoreApplication::applicationVersion(),
-                     interfaceSelector_ ? interfaceSelector_->currentText() : tr("Not selected")),
+                     interfaceSelector_ ? interfaceSelector_->currentText() : tr("Not selected"),
+                     QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)),
             &dialog));
         auto *buttons = new QDialogButtonBox(QDialogButtonBox::Close, &dialog);
         layout->addWidget(buttons);
