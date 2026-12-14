@@ -23,8 +23,7 @@ InitializationAssessment InitializationEngine::assess(const DeviceRecord &device
     result.vendor = detectedVendor(device);
     result.model = device.model;
     result.firmwareVersion = device.firmwareVersion;
-    result.stableIdentityAvailable = known(device.macAddress) ||
-        (known(device.serialNumber) && known(device.manufacturer));
+    result.stableIdentityAvailable = DeviceIdentity::hasStableIdentity(device);
     const DeviceAdapter *adapter = registry_.adapterFor(device);
     if (!adapter) {
         result.status = InitializationStatus::Unsupported;
@@ -75,8 +74,7 @@ ActivationResult InitializationEngine::initialize(
     const InitializationContext &context) const
 {
     ActivationResult result;
-    const bool stableIdentity = known(device.macAddress) ||
-        (known(device.serialNumber) && known(device.manufacturer));
+    const bool stableIdentity = DeviceIdentity::hasStableIdentity(device);
     if (!stableIdentity) {
         result.outcome = ActivationOutcome::Rejected;
         result.diagnostic = QStringLiteral("Activation is blocked until a stable MAC address or manufacturer/serial identity is available.");
