@@ -43,12 +43,12 @@ bool isKnownValue(const QString &value)
 
 bool conflictingSerialIdentity(const DeviceRecord &left, const DeviceRecord &right)
 {
-    return isKnownValue(left.serialNumber) &&
-           isKnownValue(right.serialNumber) &&
-           isKnownValue(left.manufacturer) &&
-           isKnownValue(right.manufacturer) &&
-           (!sameNonEmpty(left.serialNumber, right.serialNumber) ||
-            !sameNonEmpty(left.manufacturer, right.manufacturer));
+    if (!isKnownValue(left.serialNumber) || !isKnownValue(right.serialNumber))
+        return false;
+    if (!sameNonEmpty(left.serialNumber, right.serialNumber))
+        return true;
+    return isKnownValue(left.manufacturer) && isKnownValue(right.manufacturer) &&
+           !sameNonEmpty(left.manufacturer, right.manufacturer);
 }
 
 void appendUnique(QStringList &target, const QStringList &incoming)
