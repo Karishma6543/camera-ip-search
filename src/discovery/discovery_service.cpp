@@ -464,7 +464,7 @@ void DiscoveryService::verifyDeviceIdentity(
     QNetworkReply *reply = postOnvifRequest(request, soap);
     guardOnvifReply(reply);
     connect(reply, &QNetworkReply::finished, this,
-            [this, reply, device, expectedSerial, expectedHardware, expectedMac, callback] {
+            [this, reply, device, expectedSerial, expectedManufacturer, expectedMac, hasSerialIdentity, knownIdentityValue, callback] {
         const QByteArray payload = reply->readAll();
         const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
         const bool transportOk = reply->error() == QNetworkReply::NoError && status >= 200 && status < 300;
@@ -480,7 +480,7 @@ void DiscoveryService::verifyDeviceIdentity(
         }
 
         QXmlStreamReader xml(payload);
-        QString actualSerial, actualHardware;
+        QString actualSerial, actualManufacturer;
         bool responseSeen = false;
         while (!xml.atEnd()) {
             xml.readNext();
@@ -488,24 +488,30 @@ void DiscoveryService::verifyDeviceIdentity(
             const QString name = xml.name().toString();
             if (name == QStringLiteral("GetDeviceInformationResponse")) responseSeen = true;
             else if (name == QStringLiteral("SerialNumber")) actualSerial = xml.readElementText().trimmed();
-            else if (name == QStringLiteral("HardwareId")) actualHardware = xml.readElementText().trimmed();
+            else if (name == QStringLiteral("Manufacturer")) actualManufacturer = xml.readElementText().trimmed();
         }
         if (xml.hasError() || !responseSeen) {
             callback(false, tr("Fresh ONVIF device identity response was malformed; sensitive operation was blocked."));
             return;
         }
-        if (!expectedSerial.isEmpty() &&
-            (actualSerial.isEmpty() || actualSerial != expectedSerial)) {
+        if (knownIdentityValue(expectedSerial) &&
+            (!knownIdentityValue(actualSerial) ||
+             actualSerial.compare(expectedSerial, Qt::CaseInsensitive) != 0)) {
             callback(false, tr("Camera serial number changed or could not be confirmed. Sensitive operation was blocked."));
             return;
         }
-        if (!expectedHardware.isEmpty() &&
-            (actualHardware.isEmpty() || actualHardware != expectedHardware)) {
-            callback(false, tr("Camera hardware ID changed or could not be confirmed. Sensitive operation was blocked."));
+        if (knownIdentityValue(expectedManufacturer) &&
+            (!knownIdentityValue(actualManufacturer) ||
+             actualManufacturer.compare(expectedManufacturer, Qt::CaseInsensitive) != 0)) {
+            callback(false, tr("Camera manufacturer changed or could not be confirmed. Sensitive operation was blocked."));
             return;
         }
-        if (!expectedSerial.isEmpty() || !expectedHardware.isEmpty()) {
-            callback(true, tr("Fresh ONVIF serial/hardware identity matched the selected camera."));
+        if (hasSerialIdentity && expectedMac.isEmpty()) {
+            callback(true, tr("Fresh ONVIF manufacturer and serial identity matched the selected camera."));
+            return;
+        }
+        if (expectedMac.isEmpty()) {
+            callback(false, tr("A valid MAC address or manufacturer/serial identity is required; hardware ID alone is not sufficient."));
             return;
         }
 
