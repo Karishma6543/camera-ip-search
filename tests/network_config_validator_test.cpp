@@ -12,6 +12,7 @@ private slots:
     void rejectsOffSubnetGateway();
     void allowsOptionalGatewayAndDns();
     void rejectsUnspecifiedAndBroadcastAddresses();
+    void rejectsReservedIpv4Ranges();
 };
 
 void NetworkConfigValidatorTest::acceptsValidStaticConfiguration()
@@ -63,6 +64,20 @@ void NetworkConfigValidatorTest::rejectsUnspecifiedAndBroadcastAddresses()
     QVERIFY(!NetworkConfigValidator::validateStaticIpv4(
         QStringLiteral("192.168.1.50"), QStringLiteral("255.255.255.0"),
         QStringLiteral("255.255.255.255"), QString(), nullptr));
+}
+
+
+void NetworkConfigValidatorTest::rejectsReservedIpv4Ranges()
+{
+    QVERIFY(!NetworkConfigValidator::validateStaticIpv4(
+        QStringLiteral("0.1.2.3"), QStringLiteral("255.255.255.0"),
+        QString(), QString(), nullptr));
+    QVERIFY(!NetworkConfigValidator::validateStaticIpv4(
+        QStringLiteral("192.168.1.50"), QStringLiteral("255.255.255.0"),
+        QStringLiteral("240.0.0.1"), QString(), nullptr));
+    QVERIFY(!NetworkConfigValidator::validateStaticIpv4(
+        QStringLiteral("192.168.1.50"), QStringLiteral("255.255.255.0"),
+        QString(), QStringLiteral("240.0.0.1"), nullptr));
 }
 
 QTEST_MAIN(NetworkConfigValidatorTest)
