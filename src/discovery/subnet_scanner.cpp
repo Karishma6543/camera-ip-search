@@ -7,8 +7,8 @@
 #include <QProcess>
 
 namespace {
-constexpr int kConnectTimeoutMs = 900;
-constexpr int kIcmpTimeoutMs = 1400;
+constexpr int kConnectTimeoutMs = 450;
+constexpr int kIcmpTimeoutMs = 900;
 // Common management, printing, file-sharing and camera services. Port 25001
 // is listed for CPUNC in the official CP PLUS Orange NVR manual. A positive TCP
 // response only creates an unverified candidate; it does not identify a vendor.
@@ -65,12 +65,13 @@ bool SubnetScanner::isUsableSubnet(const QNetworkAddressEntry &entry)
 
 bool SubnetScanner::start(const QNetworkInterface &interface,
                           const QNetworkAddressEntry &entry,
-                          quint32 maxHosts)
+                          quint32 maxHosts, bool includeDeepScan)
 {
-    return start(QVector<InterfaceTarget>{{interface, entry}}, maxHosts);
+    return start(QVector<InterfaceTarget>{{interface, entry}}, maxHosts, includeDeepScan);
 }
 
-bool SubnetScanner::start(const QVector<InterfaceTarget> &targets, quint32 maxHosts)
+bool SubnetScanner::start(const QVector<InterfaceTarget> &targets, quint32 maxHosts,
+                          bool includeDeepScan)
 {
     if (running_ || targets.isEmpty()) return false;
 
@@ -87,7 +88,7 @@ bool SubnetScanner::start(const QVector<InterfaceTarget> &targets, quint32 maxHo
     noResponseProbes_ = 0;
     sourceBindFailures_ = 0;
 
-    const quint32 scanLimit = maxHosts == 0 ? 4096U : qMin(maxHosts, 4096U);
+    const quint32 scanLimit = maxHosts == 0 ? 1024U : qMin(maxHosts, 1024U);
     QSet<QString> queued;
     QSet<QString> queuedHosts;
     int acceptedSubnets = 0;
@@ -125,7 +126,7 @@ bool SubnetScanner::start(const QVector<InterfaceTarget> &targets, quint32 maxHo
         const quint32 last = broadcast - 1U;
         const quint32 hostCount = last - first + 1U;
         if (maxHosts == 0 && hostCount > scanLimit) {
-            emit statusChanged(tr("Subnet %1 on %2 contains %3 hosts; full scans are limited to 4096 hosts and this subnet was skipped.")
+            emit statusChanged(tr("Subnet %1 on %2 contains %3 hosts; full scans are limited to 1024 hosts and this subnet was skipped.")
                                    .arg(entry.ip().toString(), interface.humanReadableName())
                                    .arg(hostCount));
             continue;
@@ -157,11 +158,13 @@ bool SubnetScanner::start(const QVector<InterfaceTarget> &targets, quint32 maxHo
                     queued.insert(key);
                     pending_.append({address, port, entry.ip(), interface.humanReadableName()});
                 }
-                for (quint16 port : kDeepDevicePorts) {
-                    const QString key = probeIdentityKey(address, port);
-                    if (queued.contains(key)) continue;
-                    queued.insert(key);
-                    pendingDeep_.append({address, port, entry.ip(), interface.humanReadableName()});
+                if (includeDeepScan) {
+                    for (quint16 port : kDeepDevicePorts) {
+                        const QString key = probeIdentityKey(address, port);
+                        if (queued.contains(key)) continue;
+                        queued.insert(key);
+                        pendingDeep_.append({address, port, entry.ip(), interface.humanReadableName()});
+                    }
                 }
             }
             if (host == scanLast) break;
