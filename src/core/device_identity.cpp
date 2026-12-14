@@ -7,7 +7,14 @@ QString normalizedMac(const QString &value)
 {
     QString result = value.trimmed().toUpper();
     result.remove(QRegularExpression(QStringLiteral("[^0-9A-F]")));
-    return result.size() == 12 ? result : QString();
+    if (result.size() != 12 || result == QStringLiteral("000000000000") ||
+        result == QStringLiteral("FFFFFFFFFFFF"))
+        return {};
+    bool ok = false;
+    const uint firstOctet = result.left(2).toUInt(&ok, 16);
+    if (!ok || (firstOctet & 0x01U) != 0U)
+        return {};
+    return result;
 }
 
 bool sameNonEmpty(const QString &left, const QString &right)
@@ -45,6 +52,27 @@ void appendUnique(QStringList &target, const QStringList &incoming)
 }
 
 namespace DeviceIdentity {
+QString normalizeMacAddress(const QString &value)
+{
+    return normalizedMac(value);
+}
+
+QString formatMacAddress(const QString &value)
+{
+    const QString normalized = normalizedMac(value);
+    if (normalized.isEmpty()) return {};
+    QStringList octets;
+    for (int index = 0; index < normalized.size(); index += 2)
+        octets << normalized.mid(index, 2);
+    return octets.join(QLatin1Char(':'));
+}
+
+bool hasStableIdentity(const DeviceRecord &device)
+{
+    return !normalizedMac(device.macAddress).isEmpty() ||
+           (isKnownValue(device.serialNumber) && isKnownValue(device.manufacturer));
+}
+
 QString findMatchingKey(const QHash<QString, DeviceRecord> &devices,
                         const DeviceRecord &observation)
 {
