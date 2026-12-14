@@ -53,6 +53,7 @@ private slots:
     void networkInterfaceHotplugMonitorIsEnabled();
     void liveDevicesExpireAfterDisconnect();
     void doesNotMergeDifferentMacsWithSameSerialInLiveTable();
+    void keepsSameIpCandidatesFromDifferentInterfacesSeparate();
     void manualCandidatesAreSessionOnly();
     void exportsInventoryAsUtf8CsvWithEscapedFields();
     void discoveryServiceStartsAndCancelsOnSelectedPhysicalInterface();
@@ -362,6 +363,29 @@ void MainWindowSmokeTest::doesNotMergeDifferentMacsWithSameSerialInLiveTable()
     }
     QVERIFY(macs.contains(QStringLiteral("00:11:22:33:44:55")));
     QVERIFY(macs.contains(QStringLiteral("00:11:22:33:44:66")));
+}
+
+void MainWindowSmokeTest::keepsSameIpCandidatesFromDifferentInterfacesSeparate()
+{
+    MainWindow window;
+    auto *live = window.findChild<QTableWidget *>(QStringLiteral("deviceTable"));
+    auto *discovery = window.findChild<DiscoveryService *>();
+    QVERIFY(live);
+    QVERIFY(discovery);
+
+    DeviceRecord ethernet;
+    ethernet.id = QStringLiteral("192.168.1.50");
+    ethernet.ipAddress = QStringLiteral("192.168.1.50");
+    ethernet.interfaceName = QStringLiteral("eth0");
+    ethernet.isCandidate = true;
+    ethernet.discoverySources << QStringLiteral("Local subnet TCP scan");
+    emit discovery->deviceFound(ethernet);
+
+    DeviceRecord wifi = ethernet;
+    wifi.interfaceName = QStringLiteral("wlan0");
+    emit discovery->deviceFound(wifi);
+
+    QCOMPARE(live->rowCount(), 2);
 }
 
 void MainWindowSmokeTest::manualCandidatesAreSessionOnly()
