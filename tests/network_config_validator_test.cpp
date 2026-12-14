@@ -8,6 +8,7 @@ class NetworkConfigValidatorTest final : public QObject
 private slots:
     void acceptsValidStaticConfiguration();
     void rejectsInvalidAddress();
+    void rejectsNonCanonicalIpv4Strings();
     void rejectsNonContiguousMask();
     void rejectsOffSubnetGateway();
     void allowsOptionalGatewayAndDns();
@@ -30,6 +31,16 @@ void NetworkConfigValidatorTest::rejectsInvalidAddress()
     QVERIFY(!NetworkConfigValidator::validateStaticIpv4(
         QStringLiteral("192.168.1.999"), QStringLiteral("255.255.255.0"),
         QString(), QString(), nullptr));
+}
+
+void NetworkConfigValidatorTest::rejectsNonCanonicalIpv4Strings()
+{
+    QVERIFY(!NetworkConfigValidator::validateStaticIpv4(
+        QStringLiteral("192.168.001.050"), QStringLiteral("255.255.255.0"),
+        QString(), QString(), nullptr));
+    QVERIFY(!NetworkConfigValidator::validateStaticIpv4(
+        QStringLiteral("192.168.1.50"), QStringLiteral("255.255.255.0"),
+        QStringLiteral("192.168.001.1"), QString(), nullptr));
 }
 
 void NetworkConfigValidatorTest::rejectsNonContiguousMask()
