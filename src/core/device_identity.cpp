@@ -127,6 +127,11 @@ QString findMatchingKey(const QHash<QString, DeviceRecord> &devices,
         const DeviceRecord &known = it.value();
         if (!sameNonEmpty(ip, known.ipAddress))
             continue;
+        const bool sameInterface = known.interfaceName.trimmed().isEmpty() ||
+            observation.interfaceName.trimmed().isEmpty() ||
+            known.interfaceName.trimmed() == observation.interfaceName.trimmed();
+        if (!sameInterface)
+            continue;
         const QString knownMac = normalizedMac(known.macAddress);
         // Never merge two explicitly different MAC identities just because a
         // DHCP reassignment or stale inventory row shares an IPv4 address.
@@ -157,9 +162,13 @@ QString storageKeyFor(const QHash<QString, DeviceRecord> &devices,
         return matchedKey;
 
     const QString mac = normalizeMacAddress(observation.macAddress);
+    const QString ip = observation.ipAddress.trimmed();
+    const QString interfaceName = observation.interfaceName.trimmed();
+    const QString ipKey = !ip.isEmpty() && !interfaceName.isEmpty()
+        ? QStringLiteral("interface:%1|%2").arg(interfaceName, ip)
+        : ip;
     const QString baseKey = !mac.isEmpty() ? mac
-        : (!observation.ipAddress.trimmed().isEmpty() ? observation.ipAddress.trimmed()
-                                                       : observation.onvifEndpoint.trimmed());
+        : (!ipKey.isEmpty() ? ipKey : observation.onvifEndpoint.trimmed());
     if (baseKey.isEmpty() || !devices.contains(baseKey))
         return baseKey;
 
@@ -168,7 +177,8 @@ QString storageKeyFor(const QHash<QString, DeviceRecord> &devices,
         observation.manufacturer.trimmed().toLower(),
         observation.serialNumber.trimmed().toLower(),
         observation.onvifEndpoint.trimmed().toLower(),
-        observation.ipAddress.trimmed()
+        observation.ipAddress.trimmed(),
+        observation.interfaceName.trimmed().toLower()
     }.join(QLatin1Char('|'));
     QString uniqueKey = QStringLiteral("identity:") + discriminator;
     int suffix = 1;
