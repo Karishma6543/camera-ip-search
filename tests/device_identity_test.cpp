@@ -9,6 +9,7 @@ private slots:
     void mergesScannerCandidateWithProtocolObservation();
     void matchesMacAfterAddressChanges();
     void doesNotMergeDifferentMacsAtSameAddress();
+    void doesNotReuseOccupiedStorageKeyForConflictingIdentity();
     void rejectsInvalidMacsAsStableIdentity();
     void rejectsMalformedMacTextAsStableIdentity();
     void rejectsPlaceholderSerialsAsStableIdentity();
@@ -92,6 +93,33 @@ void DeviceIdentityTest::doesNotMergeDifferentMacsAtSameAddress()
     QVERIFY(DeviceIdentity::findMatchingKey(inventory, current).isEmpty());
 }
 
+
+void DeviceIdentityTest::doesNotReuseOccupiedStorageKeyForConflictingIdentity()
+{
+    DeviceRecord first;
+    first.ipAddress = QStringLiteral("192.168.1.50");
+    first.macAddress = QStringLiteral("00:11:22:33:44:55");
+    first.manufacturer = QStringLiteral("Acme");
+    first.serialNumber = QStringLiteral("SERIAL-A");
+    first.onvifEndpoint = QStringLiteral("urn:uuid:camera-a");
+
+    DeviceRecord second = first;
+    second.serialNumber = QStringLiteral("SERIAL-B");
+    second.onvifEndpoint = QStringLiteral("urn:uuid:camera-b");
+
+    QHash<QString, DeviceRecord> inventory;
+    inventory.insert(DeviceIdentity::normalizeMacAddress(first.macAddress), first);
+    QVERIFY(DeviceIdentity::findMatchingKey(inventory, second).isEmpty());
+
+    const QString secondKey = DeviceIdentity::storageKeyFor(inventory, second);
+    QVERIFY(!secondKey.isEmpty());
+    QVERIFY(!inventory.contains(secondKey));
+    QVERIFY(secondKey != DeviceIdentity::normalizeMacAddress(first.macAddress));
+
+    inventory.insert(secondKey, second);
+    QCOMPARE(inventory.size(), 2);
+    QCOMPARE(DeviceIdentity::findMatchingKey(inventory, second), secondKey);
+}
 
 void DeviceIdentityTest::rejectsInvalidMacsAsStableIdentity()
 {
