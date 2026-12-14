@@ -204,6 +204,9 @@ DeviceRecord mergeObservations(const DeviceRecord &existing,
     if (merged.hardwareId.isEmpty()) merged.hardwareId = observation.hardwareId;
     if (!isKnownValue(merged.serialNumber) && isKnownValue(observation.serialNumber))
         merged.serialNumber = observation.serialNumber;
+    const bool addressChanged = verifiedObservation &&
+        !previousIpAddress.isEmpty() && !observation.ipAddress.isEmpty() &&
+        previousIpAddress != observation.ipAddress;
     if (verifiedObservation && !observation.deviceServiceUrl.isEmpty())
         merged.deviceServiceUrl = observation.deviceServiceUrl;
     else if (addressChanged)
@@ -214,9 +217,6 @@ DeviceRecord mergeObservations(const DeviceRecord &existing,
         observation.discoverySources.contains(QStringLiteral("ONVIF GetNetworkInterfaces"));
     const bool dnsUpdated =
         observation.discoverySources.contains(QStringLiteral("ONVIF GetDNS"));
-    const bool addressChanged = verifiedObservation &&
-        !previousIpAddress.isEmpty() && !observation.ipAddress.isEmpty() &&
-        previousIpAddress != observation.ipAddress;
     if (networkInterfacesUpdated) {
         merged.networkSummary = observation.networkSummary;
         // An empty token is meaningful: the ONVIF response did not identify
