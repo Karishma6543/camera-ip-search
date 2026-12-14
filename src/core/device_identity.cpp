@@ -206,6 +206,10 @@ DeviceRecord mergeObservations(const DeviceRecord &existing,
         merged.serialNumber = observation.serialNumber;
     if (verifiedObservation && !observation.deviceServiceUrl.isEmpty())
         merged.deviceServiceUrl = observation.deviceServiceUrl;
+    else if (addressChanged)
+        merged.deviceServiceUrl.clear();
+    if (addressChanged)
+        merged.openPorts.clear();
     const bool networkInterfacesUpdated =
         observation.discoverySources.contains(QStringLiteral("ONVIF GetNetworkInterfaces"));
     const bool dnsUpdated =
