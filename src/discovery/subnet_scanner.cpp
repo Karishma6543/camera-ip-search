@@ -19,6 +19,10 @@ const QVector<quint16> kDeepDevicePorts{
     22, 23, 53, 81, 135, 139, 445, 515, 631, 2869, 3389,
     5000, 5001, 5357, 7547, 8001, 8081, 8443, 9000, 9100
 };
+QString candidateIdentityKey(const QString &ip, const QString &interfaceName)
+{
+    return interfaceName.trimmed() + QLatin1Char('|') + ip.trimmed();
+}
 }
 
 SubnetScanner::SubnetScanner(QObject *parent) : QObject(parent)
@@ -146,24 +150,26 @@ bool SubnetScanner::start(const QVector<InterfaceTarget> &targets, quint32 maxHo
         for (quint32 host = scanFirst;; ++host) {
             if (host != ip) {
                 const QString address = QHostAddress(host).toString();
-                if (!queuedHosts.contains(address)) {
-                    queuedHosts.insert(address);
-                    pendingIcmp_.append({address, entry.ip(), interface.humanReadableName()});
+                const QString hostKey = candidateIdentityKey(address, interface.name());
+                if (!queuedHosts.contains(hostKey)) {
+                    queuedHosts.insert(hostKey);
+                    pendingIcmp_.append({address, entry.ip(), interface.name()});
                 }
                 // Queue only fast, camera-relevant services first. Less common
                 // management/printing ports are deferred until the fast phase ends.
                 for (quint16 port : kFastDevicePorts) {
-                    const QString key = probeIdentityKey(address, port);
+                    const QString key = interface.name() + QLatin1Char('|') +
+                        entry.ip().toString() + QLatin1Char('|') + probeIdentityKey(address, port);
                     if (queued.contains(key)) continue;
                     queued.insert(key);
-                    pending_.append({address, port, entry.ip(), interface.humanReadableName()});
+                    pending_.append({address, port, entry.ip(), interface.name()});
                 }
                 if (includeDeepScan) {
                     for (quint16 port : kDeepDevicePorts) {
                         const QString key = probeIdentityKey(address, port);
                         if (queued.contains(key)) continue;
                         queued.insert(key);
-                        pendingDeep_.append({address, port, entry.ip(), interface.humanReadableName()});
+                        pendingDeep_.append({address, port, entry.ip(), interface.name()});
                     }
                 }
             }
@@ -299,14 +305,15 @@ void SubnetScanner::completeIcmpProbe(QProcess *process, bool responded)
     if (it == activeIcmp_.end()) return;
     const QString ip = it->ip;
     const QString interfaceName = it->interfaceName;
+    const QString key = candidateIdentityKey(ip, interfaceName);
     activeIcmp_.erase(it);
     if (process) process->deleteLater();
     ++completedProbes_;
     if (responded) {
-        auto candidate = discoveredCandidates_.find(ip);
+        auto candidate = discoveredCandidates_.find(key);
         if (candidate == discoveredCandidates_.end()) {
             DeviceRecord record;
-            record.id = ip;
+            record.id = key;
             record.ipAddress = ip;
             record.manufacturer = QStringLiteral("Unknown");
             record.model = QStringLiteral("Unverified network device");
@@ -314,7 +321,7 @@ void SubnetScanner::completeIcmpProbe(QProcess *process, bool responded)
             record.discoverySources << QStringLiteral("ICMP echo");
             record.interfaceName = interfaceName;
             record.isCandidate = true;
-            candidate = discoveredCandidates_.insert(ip, record);
+            candidate = discoveredCandidates_.insert(key, record);
             ++candidates_;
         } else if (!candidate->discoverySources.contains(QStringLiteral("ICMP echo"))) {
             candidate->discoverySources << QStringLiteral("ICMP echo");
@@ -368,6 +375,7 @@ void SubnetScanner::completeProbe(QTcpSocket *socket, bool connected)
     const QString ip = it->ip;
     const quint16 port = it->port;
     const QString interfaceName = it->interfaceName;
+    const QString key = candidateIdentityKey(ip, interfaceName);
     if (it->timeout) {
         it->timeout->stop();
         it->timeout->deleteLater();
@@ -382,10 +390,10 @@ void SubnetScanner::completeProbe(QTcpSocket *socket, bool connected)
     emit progressChanged(completedProbes_, totalProbes_, candidates_);
 
     if (connected) {
-        auto it = discoveredCandidates_.find(ip);
+        auto it = discoveredCandidates_.find(key);
         if (it == discoveredCandidates_.end()) {
             DeviceRecord candidate;
-            candidate.id = ip;
+            candidate.id = key;
             candidate.ipAddress = ip;
             candidate.manufacturer = QStringLiteral("Unknown");
             candidate.model = QStringLiteral("Unverified network device");
@@ -394,7 +402,7 @@ void SubnetScanner::completeProbe(QTcpSocket *socket, bool connected)
             candidate.interfaceName = interfaceName;
             appendOpenPort(candidate, port);
             candidate.isCandidate = true;
-            it = discoveredCandidates_.insert(ip, candidate);
+            it = discoveredCandidates_.insert(key, candidate);
             ++candidates_;
             emit candidateFound(it.value());
         } else {
