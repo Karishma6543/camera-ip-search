@@ -215,6 +215,8 @@ DeviceRecord mergeObservations(const DeviceRecord &existing,
         // the interface owning the discovered IP, so stale write access must
         // be revoked rather than retained from an earlier observation.
         merged.ipv4ConfigurationKnown = observation.ipv4ConfigurationKnown;
+        if (!dnsUpdated)
+            merged.ipv4DnsServer.clear();
         if (observation.ipv4ConfigurationKnown) {
             merged.networkInterfaceToken = observation.networkInterfaceToken;
             merged.ipv4Address = observation.ipv4Address;
