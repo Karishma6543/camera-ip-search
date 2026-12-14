@@ -26,7 +26,7 @@ This document is the cross-platform acceptance checklist for the desktop Qt appl
 | Diagnostic export | Implemented | Implemented | Review/redaction before sharing; IP addresses may remain sensitive |
 | Firmware package candidate validation | Implemented | Implemented | Metadata + SHA-256 only; no signature verification, flashing or recovery |
 | Vendor-specific activation | Foundation only; no universal adapter | Not available | Requires authorized vendor SDK/protocol docs and exact-model testing |
-| Live video / VMS recording | Not implemented in this device manager | Not implemented in this device manager | Separate VMS project scope |
+| RTSP live preview / VMS recording | Implemented | Implemented | Desktop accepts a model-specific RTSP/RTSPS URL; mobile can request an ONVIF stream URI where supported. Physical playback/codec compatibility remains unvalidated. Recording/VMS is separate scope. |
 
 ## Conflict-detection platform policy
 
