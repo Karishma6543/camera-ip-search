@@ -6,6 +6,12 @@
 #include <QString>
 
 namespace DeviceIdentity {
+// Validates and normalizes a unicast Ethernet MAC. Invalid placeholders,
+// multicast/group addresses and broadcast values return an empty string.
+QString normalizeMacAddress(const QString &value);
+QString formatMacAddress(const QString &value);
+bool hasStableIdentity(const DeviceRecord &device);
+
 // Returns the existing inventory key when two observations can be tied to the
 // same physical device. An IP match is deliberately weak and is rejected when
 // both observations already carry different MAC addresses.
