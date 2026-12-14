@@ -52,6 +52,7 @@ private slots:
     void initializeActionUsesEmbeddedCameraSetupWorkflow();
     void networkInterfaceHotplugMonitorIsEnabled();
     void liveDevicesExpireAfterDisconnect();
+    void doesNotMergeDifferentMacsWithSameSerialInLiveTable();
     void manualCandidatesAreSessionOnly();
     void exportsInventoryAsUtf8CsvWithEscapedFields();
     void discoveryServiceStartsAndCancelsOnSelectedPhysicalInterface();
@@ -325,6 +326,42 @@ void MainWindowSmokeTest::inventoryStartsWithGuidanceAndCompactColumns()
     QVERIFY(workspacePages);
     QCOMPARE(workspacePages->parentWidget(), rightWorkspace);
     QVERIFY(window.styleSheet().contains(QStringLiteral("#C62836")));
+}
+
+void MainWindowSmokeTest::doesNotMergeDifferentMacsWithSameSerialInLiveTable()
+{
+    QStandardPaths::setTestModeEnabled(true);
+    MainWindow window;
+    auto *live = window.findChild<QTableWidget *>(QStringLiteral("deviceTable"));
+    auto *discovery = window.findChild<DiscoveryService *>();
+    QVERIFY(live);
+    QVERIFY(discovery);
+
+    DeviceRecord first;
+    first.id = QStringLiteral("camera-a");
+    first.ipAddress = QStringLiteral("192.0.2.20");
+    first.macAddress = QStringLiteral("00:11:22:33:44:55");
+    first.manufacturer = QStringLiteral("Acme");
+    first.model = QStringLiteral("Cam X");
+    first.serialNumber = QStringLiteral("SERIAL-1");
+    first.onvifEndpoint = QStringLiteral("urn:uuid:camera-shared-endpoint");
+    first.discoverySources << QStringLiteral("ONVIF WS-Discovery");
+    emit discovery->deviceFound(first);
+    QCOMPARE(live->rowCount(), 1);
+
+    DeviceRecord second = first;
+    second.id = QStringLiteral("camera-b");
+    second.macAddress = QStringLiteral("00:11:22:33:44:66");
+    emit discovery->deviceFound(second);
+
+    QCOMPARE(live->rowCount(), 2);
+    QStringList macs;
+    for (int row = 0; row < live->rowCount(); ++row) {
+        const auto *item = live->item(row, 5);
+        if (item) macs << item->text();
+    }
+    QVERIFY(macs.contains(QStringLiteral("00:11:22:33:44:55")));
+    QVERIFY(macs.contains(QStringLiteral("00:11:22:33:44:66")));
 }
 
 void MainWindowSmokeTest::manualCandidatesAreSessionOnly()
