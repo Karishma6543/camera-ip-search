@@ -9,7 +9,7 @@ This file records the production architecture after the cross-platform safety pa
 - OnvifNetworkConfig is the active ONVIF network-interface parser and write/read-back implementation.
 - OnvifDnsParser parses DNS addresses and the explicit FromDHCP state.
 - DiagnosticLog is the active application diagnostic logger and export path.
-- InventoryBackup validates SQLite integrity, supported schema version and required table columns.
+- Local persistence is implemented in MainWindow with app-private JSON files and atomic `QSaveFile` replacement. No SQLite/InventoryBackup component or backup/restore workflow exists in the current application.
 - DeviceIdentity is the active identity matching utility used by discovery and setup verification.
 - CameraBrowserDialog and CameraBrowserPolicy implement desktop camera setup browsing.
 
