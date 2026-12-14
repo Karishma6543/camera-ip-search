@@ -9,7 +9,7 @@ Implemented in source:
 - Active IPv4 interface selection.
 - ONVIF WS-Discovery and project Contract B UDP 9988 discovery.
 - ONVIF device information, capability, network-interface and DNS enrichment.
-- TCP candidate scan across common camera, management, printing and computer service ports; offers full scans up to 4096 hosts and a 256-address window for larger subnets.
+- Primary Discover runs a fast priority-port sweep of up to 512 hosts per eligible active IPv4 subnet; the explicit Scan subnet action runs fast plus deep ports over a 1,024-host window.
 - Discovery can target all active IPv4 interfaces or one selected interface.
 - SSDP/UPnP M-SEARCH discovery and bounded response parsing for gateway, printer and other UPnP advertisements.
 - Evidence-based device classification (Camera, NVR, Router, Switch, Printer, Computer, Unknown) with confidence labels and combined type/manufacturer/reachability filters.
@@ -52,7 +52,7 @@ The repository contains an interface-scoped IPv4 conflict probe (`IpConflictProb
 - [ ] Add scanner tests for full-subnet and capped-window selection, progress, cancellation, real host probing and no-camera false positives. [x] Add validation coverage for network/broadcast boundaries and /30 host boundaries. [x] Add deterministic multi-port aggregation and duplicate suppression coverage; live multi-port host probing still requires a controlled LAN fixture.
 - [ ] Expand UI tests beyond the startup smoke test: [x] verify all five workspaces, stable automation selectors, empty-inventory reachability error, search filtering, ONVIF/Oxita manufacturer filtering, official Oxita logo resource/display, selected-device manufacturer/model detail rendering and the local application-data settings view. Still required: manual-entry and rename dialogs, CSV export, static-IP confirmation/recovery dialogs, scan cancellation and persistence/error states.
 - [ ] Complete JSON-store failure testing for read-only directories, disk-full and abrupt process interruption. [x] Preserve malformed/unknown-format inventory and history files instead of replacing them during a later save. Backup/restore and versioned schema migration are not implemented.
-- [x] Document the scanner bounds: full scans up to 4096 hosts; larger subnets use a 256-address window centered on the selected interface. A larger-subnet full scan is not supported.
+- [x] Document the scanner bounds: primary Discover scans up to 512 hosts per active subnet using priority ports only; explicit Scan subnet uses fast plus deep ports over a 1,024-host window.
 - [x] Add a local operation-history view for discovery, scan, reachability, inventory and static-IPv4 outcomes; retention is capped at 250 records. Configuration audit details still need broader stage-by-stage coverage.
 - [x] Track and cancel in-flight ONVIF enrichment requests when discovery is cancelled or restarted; generation checks prevent stale replies from updating a newer scan.
 - [x] Close and schedule discovery UDP sockets for deletion after timeout/cancellation; regression coverage verifies cancelled scans do not retain child sockets.
@@ -79,7 +79,7 @@ The repository contains an interface-scoped IPv4 conflict probe (`IpConflictProb
 ## Known operational limitations
 
 - Discovery is local-link IPv4 only; ONVIF, SSDP multicast and limited broadcast do not cross routers. Scan each authorized VLAN from a host attached to that VLAN.
-- The fallback scanner is user-initiated, tests a defined set of TCP service ports only, and reports unverified candidates. Full scans are available only up to 4096 hosts; larger subnets use a 256-address window. SSDP/UPnP and ONVIF discovery remain link-local.
+- The primary Discover action combines protocol discovery with a fast priority-port sweep across active IPv4 adapters. The explicit Scan subnet action runs the broader port set on one selected interface, bounded to 1,024 hosts. Both TCP paths report unverified candidates; SSDP/UPnP and ONVIF discovery remain link-local.
 - An open port does not prove a device type or that ONVIF is supported. Port-based classifications are marked Probable; explicit protocol/model evidence is preferred. Switches and devices without recognizable descriptors may remain Unknown.
 - ONVIF operation availability and write permissions vary by model, firmware and account role.
 - Static IPv4 changes can disconnect a device. There is no automatic rollback.
