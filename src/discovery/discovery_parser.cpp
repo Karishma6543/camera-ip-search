@@ -1,4 +1,5 @@
 #include "discovery_parser.h"
+#include "core/device_identity.h"
 
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -15,14 +16,6 @@ constexpr int kMaximumXmlTokens = 10000;
 }
 
 namespace {
-QString normalizedMac(QString mac)
-{
-    mac = mac.trimmed().toUpper();
-    mac.replace('-', ':');
-    static const QRegularExpression pattern(
-        QStringLiteral("^[0-9A-F]{2}(:[0-9A-F]{2}){5}$"));
-    return pattern.match(mac).hasMatch() ? mac : QString();
-}
 
 QString usableIpv4(const QString &candidate, const QHostAddress &fallback)
 {
@@ -111,7 +104,7 @@ bool parseProjectResponse(const QByteArray &payload, quint32 expectedSequence,
     if (senderIpv4 != 0U && advertisedIp != sender.toString())
         return false;
     parsed.ipAddress = senderIpv4 == 0U ? advertisedIp : sender.toString();
-    parsed.macAddress = normalizedMac(macValue.toString());
+    parsed.macAddress = DeviceIdentity::formatMacAddress(macValue.toString());
     parsed.manufacturer = QStringLiteral("Oxita");
     parsed.model = socValue.toString().trimmed();
     parsed.firmwareVersion = firmwareValue.toString().trimmed();
