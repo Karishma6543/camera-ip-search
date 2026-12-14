@@ -548,11 +548,10 @@ void DiscoveryService::verifyDeviceIdentity(
                 } else if (reader.isStartElement() && reader.name() == QStringLiteral("HwAddress")) {
                     mac = reader.readElementText().trimmed();
                 } else if (reader.isEndElement() && reader.name() == QStringLiteral("NetworkInterface")) {
-                    QString normalized = mac;
-                    normalized.remove(QRegularExpression(QStringLiteral("[^0-9A-Fa-f]")));
+                    const QString normalized = DeviceIdentity::normalizeMacAddress(mac);
                     if ((device.networkInterfaceToken.isEmpty() ||
                          token == device.networkInterfaceToken) &&
-                        normalized.toUpper() == expectedMac) {
+                        normalized == expectedMac) {
                         matched = true;
                         break;
                     }
