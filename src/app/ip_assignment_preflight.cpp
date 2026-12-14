@@ -36,21 +36,25 @@ QVector<IpAssignmentPreflightResult> IpAssignmentPreflight::evaluate(
     QSet<QString> proposedAddresses;
     QSet<QString> occupied;
 
-    auto normalizeSet = [&occupied](const QSet<QString> &values) {
+    bool reservedAddressesValid = true;
+    auto normalizeSet = [&occupied, &reservedAddressesValid](const QSet<QString> &values) {
         for (const QString &value : values) {
             QHostAddress parsed;
             const QString normalized = value.trimmed();
-            if (parsed.setAddress(normalized) &&
-                parsed.protocol() == QAbstractSocket::IPv4Protocol)
-                occupied.insert(parsed.toString());
-            else
-                occupied.insert(normalized);
+            if (normalized.isEmpty()) continue;
+            if (!parsed.setAddress(normalized) ||
+                parsed.protocol() != QAbstractSocket::IPv4Protocol ||
+                parsed.toString() != normalized) {
+                reservedAddressesValid = false;
+                continue;
+            }
+            occupied.insert(parsed.toString());
         }
     };
     normalizeSet(inventoryAddresses);
     normalizeSet(localReservedAddresses);
 
-    bool structurallyValid = !plan.isEmpty();
+    bool structurallyValid = !plan.isEmpty() && reservedAddressesValid;
     for (const IpAssignmentTarget &target : plan) {
         const QString id = target.deviceId.trimmed();
         const QString address = target.proposedAddress.trimmed();
