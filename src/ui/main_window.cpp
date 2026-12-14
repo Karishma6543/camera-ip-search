@@ -1443,10 +1443,10 @@ void MainWindow::buildUi()
 
         lastScanScopeSummary_ = scanScopes.join(QStringLiteral("; "));
         if (!targets.isEmpty()) {
-            if (!subnetScanner_->start(targets, 4096)) {
+            if (!subnetScanner_->start(targets, 256, false)) {
                 updateStatus(tr("Protocol discovery is active, but no eligible local IPv4 subnet could be scanned. Check adapter state and IPv4 configuration."));
             } else {
-                updateStatus(tr("Running ONVIF / SSDP / Oxita discovery plus a bounded TCP sweep across %1 active interface subnet(s).")
+                updateStatus(tr("Running ONVIF / SSDP / Oxita discovery plus a fast 256-host TCP sweep across %1 active interface subnet(s).")
                                  .arg(targets.size()));
             }
         } else {
@@ -1493,17 +1493,17 @@ void MainWindow::buildUi()
             const quint32 network = ip & mask;
             const quint32 broadcast = network | ~mask;
             const quint32 hostCount = broadcast - network - 1U;
-            constexpr quint32 scanLimit = 4096;
+            constexpr quint32 scanLimit = 1024;
             if (hostCount > scanLimit) {
                 QMessageBox::warning(this, tr("Large subnet"),
-                    tr("This subnet contains %1 usable hosts. To keep the scan bounded, a 4,096-address window around this computer will be scanned. Devices outside this window may not be discovered.")
+                    tr("This subnet contains %1 usable hosts. To keep the scan bounded, a 1,024-address window around this computer will be scanned. Devices outside this window may not be discovered.")
                         .arg(hostCount));
             }
 
             scanElapsedTimer_.start();
             scanPhase_ = tr("Fast discovery");
             if (scanProgressLabel_) scanProgressLabel_->setText(tr("Starting fast subnet scan…"));
-            if (subnetScanner_->start(interface, entry, scanLimit)) {
+            if (subnetScanner_->start(interface, entry, scanLimit, true)) {
                 deviceTable_->setRowCount(0);
                 updateDeviceSummary();
                 scanButton_->setEnabled(false);
