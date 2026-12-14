@@ -30,7 +30,7 @@ The device list is split into two independent workspaces:
 - Starting **Scan subnet** also replaces the live set. Its TCP-only results are marked as unverified candidates and are not promoted to confirmed cameras merely because a port is open.
 - **Saved Inventory** contains confirmed devices observed in earlier scans. Manually added candidates remain in the active live session and are not persisted. Saved records are historical and are not proof of current reachability.
 - The current desktop UI does not yet provide per-record deletion, age-based retention, backup or restore. Local JSON files are stored in the application data folder; malformed existing files are preserved rather than silently replaced.
-- Discovery observations continue to update the corresponding saved record. Deleting or pruning a saved record does not remove a device from a live scan currently in progress.
+- Discovery observations continue to update the corresponding saved record. A fresh live scan does not clear Saved Inventory; the two workspaces remain independent.
 
 The two workspaces deliberately have different meanings: the live table answers “what did this scan find?”, while Saved Inventory answers “what has this application recorded before?”. Operation History remains a separate audit trail.
 
@@ -42,7 +42,8 @@ The two workspaces deliberately have different meanings: the live table answers 
 - Sends SSDP/UPnP M-SEARCH and parses bounded responses; SSDP LOCATION values are treated as untrusted metadata and are not fetched.
 - Parses bounded ONVIF ProbeMatch XML and project JSON responses, including sequence/type checks, same-host endpoint validation and source-IP consistency checks.
 - Enriches compatible ONVIF devices using GetDeviceInformation, GetCapabilities, GetServices, GetNetworkInterfaces and GetDNS where the device responds and authentication succeeds.
-- Provides an opt-in local IPv4 TCP candidate scan across common management and device-service ports. Full scans are bounded to 4096 hosts; larger subnets use a 256-address window around the selected interface address. Results are **unverified candidates**, not confirmed cameras. The scanner does not identify devices solely from an open port.
+- The primary **Discover cameras** action combines ONVIF/Oxita/SSDP protocol discovery with a fast TCP sweep of up to 512 hosts per eligible active IPv4 subnet. It scans every eligible active adapter, not only the selected interface, and does not run the deep-port phase.
+- The explicit **Scan subnet** action runs the broader fast-plus-deep TCP port set on one selected IPv4 interface, bounded to a 1,024-host window around the interface address. Results are **unverified candidates**, not confirmed cameras. An open port does not prove camera identity.
 - Checks reachability using known/common TCP ports.
 - Provides manual RTSP/RTSPS live preview through Qt Multimedia. The operator supplies the model-specific stream path; credentials are session-only. This is not recording or VMS functionality.
 - Supports temporary manual IP candidates, local labels, CSV export and app-private JSON persistence for confirmed devices and operation history. Writes use `QSaveFile`; malformed or unknown-format existing files are preserved rather than overwritten.
@@ -56,9 +57,9 @@ The two workspaces deliberately have different meanings: the live table answers 
 
 ## Quick start and common workflow
 
-1. Start the application and choose **All active IPv4 interfaces** or a specific Ethernet/Wi-Fi adapter.
-2. Select **Discover cameras** for ONVIF WS-Discovery, Oxita Contract B and SSDP/UPnP discovery. Starting this action clears the Live Scan Results table before collecting the new results. Previous observations remain in Saved Inventory.
-3. Optionally select **Scan subnet** to look for hosts that did not answer discovery probes. This replaces the live result set with TCP-only unverified candidates and may include non-camera devices.
+1. Start the application. **Discover cameras** automatically uses all eligible active IPv4 adapters; choose a specific adapter only when using **Scan subnet** or an interface-scoped network operation.
+2. Select **Discover cameras** for ONVIF WS-Discovery, Oxita Contract B, SSDP/UPnP and the fast TCP sweep. It clears the Live Scan Results table before collecting the new results. Previous observations remain in Saved Inventory.
+3. Optionally select one adapter and use **Scan subnet** for a deeper TCP port sweep. This replaces the live result set with unverified candidates and may include non-camera devices.
 4. Select a row to inspect it in the **Device Info** workspace. Use **Configuration** for the supported device/network workflows and **Operation History** for recorded activity.
 5. Use filters/search to narrow the currently displayed inventory, **Rename** to set a local friendly label, and **Export CSV** to save an inventory snapshot.
 6. Use **Check reachability** to test selected/checked devices or the whole displayed inventory.
