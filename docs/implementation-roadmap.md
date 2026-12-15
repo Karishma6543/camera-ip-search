@@ -25,8 +25,8 @@ Checkboxes distinguish code present from validation evidence. A checked implemen
 ## Milestone 2 — Discovery
 - [x] ONVIF WS-Discovery probe and ProbeMatch parser.
 - [x] Project UDP 9988 Contract B discovery codec.
-- [x] Opt-in IPv4 TCP candidate scanner across common camera, management, printer and computer ports; user can choose full scans up to 4096 hosts or a 256-address window on larger subnets.
-- [x] Allow ONVIF, Oxita and SSDP discovery across all active IPv4 interfaces or one selected interface.
+- [x] Fast priority-port TCP sweep of up to 512 hosts per eligible active subnet during Discover; explicit Scan subnet runs fast plus deep ports over a 1,024-host window.
+- [x] Run primary ONVIF, Oxita and SSDP discovery across all eligible active IPv4 interfaces; use the selected adapter for explicit subnet scans and interface-scoped operations.
 - [x] SSDP/UPnP M-SEARCH discovery with bounded response parsing; LOCATION URLs are not fetched.
 - [x] Basic duplicate merging and discovery provenance.
 - [x] Add unit tests for invalid interfaces, IPv4 mask/prefix mismatch and unusable /31-/32 scan ranges.
@@ -40,18 +40,18 @@ Checkboxes distinguish code present from validation evidence. A checked implemen
 ## Milestone 3 — Device information and inventory
 - [x] Keep the live scan result set session-only and empty on application startup; never hydrate it from persisted inventory.
 - [x] Separate Saved Inventory from Live Scan Results; discovery and subnet scans replace only the live set.
-- [x] Add explicit saved-record deletion and user-confirmed retention policies (forever, 30, 90 or 365 days).
-- [x] Add startup/live-history isolation, saved-inventory migration and age-retention smoke coverage.
+- [ ] Add explicit saved-record deletion, user-confirmed age retention, import and recovery controls; none are available in the current UI.
+- [x] Keep startup live results separate from historical saved inventory; [ ] add versioned saved-inventory migration and age-retention tests.
 - [ ] Add repeated-scan, missing-device, cancellation-race and large-inventory acceptance tests.
 - [x] ONVIF GetDeviceInformation request/response handling.
 - [x] ONVIF GetCapabilities, GetNetworkInterfaces and GetDNS request/response handling.
 - [x] Select the ONVIF network interface matching the discovered camera IPv4 address before exposing its token for configuration; cover multi-interface selection in parser tests.
 - [x] Validate advertised ONVIF endpoints against the responding host and reject embedded credentials/query strings.
 - [x] Bind project discovery addresses to the UDP source except for explicitly unconfigured 0.0.0.0 responses.
-- [x] Local SQLite inventory, manual device entry, labels and CSV export.
-- [x] Add schema-versioned SQLite migrations (including creation timestamps for unobserved manual records).
-- [ ] Expand database corruption, interrupted-migration, disk-full and recovery tests.
-- [x] Run SQLite quick_check before inventory schema changes; corrupted databases are left untouched and reported.
+- [x] App-private JSON saved inventory for confirmed discoveries, bounded operation history, temporary manual candidates, local labels and CSV export.
+- [ ] Move persistence out of MainWindow into a testable repository with versioned JSON schemas.
+- [ ] Add backup/restore, corruption recovery, read-only-path, disk-full and abrupt-interruption tests.
+- [x] Preserve malformed/unknown-format JSON files rather than silently replacing them during later writes.
 - [ ] Expand UI tests for device selection, filters, import/export, persistence and empty/error states.
 - [x] Add a desktop startup smoke test for the Operation History workspace.
 - [ ] Validate inventory behavior with large device lists and repeated discovery.

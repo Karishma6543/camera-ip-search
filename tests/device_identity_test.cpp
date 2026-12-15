@@ -9,6 +9,18 @@ private slots:
     void mergesScannerCandidateWithProtocolObservation();
     void matchesMacAfterAddressChanges();
     void doesNotMergeDifferentMacsAtSameAddress();
+    void doesNotReuseOccupiedStorageKeyForConflictingIdentity();
+    void keepsWeakSameIpRecordsSeparateAcrossInterfaces();
+    void rejectsInvalidMacsAsStableIdentity();
+    void rejectsMalformedMacTextAsStableIdentity();
+    void rejectsPlaceholderSerialsAsStableIdentity();
+    void replacesInvalidMacAndPlaceholderSerialOnMerge();
+    void updatesDnsWhenNetworkAndDnsSourcesArriveTogether();
+    void clearsStaleNetworkProfileAfterVerifiedIpChange();
+    void doesNotMergeSameMacWithConflictingSerials();
+    void doesNotMergeSameMacWithConflictingSerialsWhenManufacturerUnknown();
+    void doesNotMergeDifferentSerialsAtSameAddress();
+    void doesNotMergeUnrelatedStrongIdentityTypesAtSameAddress();
     void doesNotMergeDifferentMacsWithSameEndpointOrSerial();
     void matchesStableOnvifEndpoint();
     void strongIdentityMatchesAfterAddressChange();
@@ -82,6 +94,241 @@ void DeviceIdentityTest::doesNotMergeDifferentMacsAtSameAddress()
     QVERIFY(DeviceIdentity::findMatchingKey(inventory, current).isEmpty());
 }
 
+
+void DeviceIdentityTest::doesNotReuseOccupiedStorageKeyForConflictingIdentity()
+{
+    DeviceRecord first;
+    first.ipAddress = QStringLiteral("192.168.1.50");
+    first.macAddress = QStringLiteral("00:11:22:33:44:55");
+    first.manufacturer = QStringLiteral("Acme");
+    first.serialNumber = QStringLiteral("SERIAL-A");
+    first.onvifEndpoint = QStringLiteral("urn:uuid:camera-a");
+
+    DeviceRecord second = first;
+    second.serialNumber = QStringLiteral("SERIAL-B");
+    second.onvifEndpoint = QStringLiteral("urn:uuid:camera-b");
+
+    QHash<QString, DeviceRecord> inventory;
+    inventory.insert(DeviceIdentity::normalizeMacAddress(first.macAddress), first);
+    QVERIFY(DeviceIdentity::findMatchingKey(inventory, second).isEmpty());
+
+    const QString secondKey = DeviceIdentity::storageKeyFor(inventory, second);
+    QVERIFY(!secondKey.isEmpty());
+    QVERIFY(!inventory.contains(secondKey));
+    QVERIFY(secondKey != DeviceIdentity::normalizeMacAddress(first.macAddress));
+
+    inventory.insert(secondKey, second);
+    QCOMPARE(inventory.size(), 2);
+    QCOMPARE(DeviceIdentity::findMatchingKey(inventory, second), secondKey);
+}
+
+void DeviceIdentityTest::keepsWeakSameIpRecordsSeparateAcrossInterfaces()
+{
+    DeviceRecord ethernet;
+    ethernet.id = QStringLiteral("192.168.1.50");
+    ethernet.ipAddress = QStringLiteral("192.168.1.50");
+    ethernet.interfaceName = QStringLiteral("eth0");
+
+    DeviceRecord wifi = ethernet;
+    wifi.interfaceName = QStringLiteral("wlan0");
+
+    QHash<QString, DeviceRecord> inventory;
+    const QString ethernetKey = DeviceIdentity::storageKeyFor(inventory, ethernet);
+    QVERIFY(!ethernetKey.isEmpty());
+    inventory.insert(ethernetKey, ethernet);
+
+    QVERIFY(DeviceIdentity::findMatchingKey(inventory, wifi).isEmpty());
+    const QString wifiKey = DeviceIdentity::storageKeyFor(inventory, wifi);
+    QVERIFY(!wifiKey.isEmpty());
+    QVERIFY(wifiKey != ethernetKey);
+    inventory.insert(wifiKey, wifi);
+    QCOMPARE(inventory.size(), 2);
+}
+
+void DeviceIdentityTest::rejectsInvalidMacsAsStableIdentity()
+{
+    for (const QString &mac : {
+             QStringLiteral("00:00:00:00:00:00"),
+             QStringLiteral("FF:FF:FF:FF:FF:FF"),
+             QStringLiteral("01:00:5E:00:00:01")}) {
+        DeviceRecord device;
+        device.macAddress = mac;
+        QVERIFY(DeviceIdentity::normalizeMacAddress(mac).isEmpty());
+        QVERIFY(!DeviceIdentity::hasStableIdentity(device));
+        QVERIFY(!DeviceIdentity::hasStrongMatch(device, device));
+    }
+
+    DeviceRecord locallyAdministered;
+    locallyAdministered.macAddress = QStringLiteral("02:11:22:33:44:55");
+    QVERIFY(DeviceIdentity::hasStableIdentity(locallyAdministered));
+    QCOMPARE(DeviceIdentity::formatMacAddress(QStringLiteral("0211.2233.4455")),
+             QStringLiteral("02:11:22:33:44:55"));
+}
+
+void DeviceIdentityTest::rejectsMalformedMacTextAsStableIdentity()
+{
+    for (const QString &mac : {
+             QStringLiteral("garbage-00:11:22:33:44:55"),
+             QStringLiteral("00:11:22:33:44:55-extra"),
+             QStringLiteral("00/11/22/33/44/55"),
+             QStringLiteral("00:11:22:33:44")}) {
+        QVERIFY(DeviceIdentity::normalizeMacAddress(mac).isEmpty());
+        DeviceRecord device;
+        device.macAddress = mac;
+        QVERIFY(!DeviceIdentity::hasStableIdentity(device));
+    }
+    QCOMPARE(DeviceIdentity::normalizeMacAddress(QStringLiteral("0011.2233.4455")),
+             QStringLiteral("001122334455"));
+    QCOMPARE(DeviceIdentity::normalizeMacAddress(QStringLiteral("00-11-22-33-44-55")),
+             QStringLiteral("001122334455"));
+}
+
+void DeviceIdentityTest::doesNotMergeSameMacWithConflictingSerialsWhenManufacturerUnknown()
+{
+    DeviceRecord previous;
+    previous.ipAddress = QStringLiteral("192.168.1.20");
+    previous.macAddress = QStringLiteral("00:11:22:33:44:55");
+    previous.serialNumber = QStringLiteral("SERIAL-A");
+    previous.manufacturer = QStringLiteral("Unknown");
+    QHash<QString, DeviceRecord> inventory;
+    inventory.insert(QStringLiteral("mac:001122334455|serial:serial-a"), previous);
+
+    DeviceRecord current = previous;
+    current.serialNumber = QStringLiteral("SERIAL-B");
+    QVERIFY(DeviceIdentity::findMatchingKey(inventory, current).isEmpty());
+    QVERIFY(!DeviceIdentity::hasStrongMatch(previous, current));
+}
+
+void DeviceIdentityTest::doesNotMergeSameMacWithConflictingSerials()
+{
+    DeviceRecord previous;
+    previous.ipAddress = QStringLiteral("192.168.1.20");
+    previous.macAddress = QStringLiteral("00:11:22:33:44:55");
+    previous.serialNumber = QStringLiteral("SERIAL-A");
+    previous.manufacturer = QStringLiteral("Example");
+    QHash<QString, DeviceRecord> inventory;
+    inventory.insert(QStringLiteral("mac:001122334455"), previous);
+
+    DeviceRecord current = previous;
+    current.serialNumber = QStringLiteral("SERIAL-B");
+    QVERIFY(DeviceIdentity::findMatchingKey(inventory, current).isEmpty());
+    QVERIFY(!DeviceIdentity::hasStrongMatch(previous, current));
+}
+
+void DeviceIdentityTest::rejectsPlaceholderSerialsAsStableIdentity()
+{
+    DeviceRecord device;
+    device.serialNumber = QStringLiteral("UNKNOWN");
+    device.manufacturer = QStringLiteral("Example");
+    QVERIFY(!DeviceIdentity::hasStableIdentity(device));
+    QVERIFY(!DeviceIdentity::hasStrongMatch(device, device));
+
+    QHash<QString, DeviceRecord> inventory;
+    inventory.insert(QStringLiteral("serial:example:unknown"), device);
+    QVERIFY(DeviceIdentity::findMatchingKey(inventory, device).isEmpty());
+}
+
+void DeviceIdentityTest::replacesInvalidMacAndPlaceholderSerialOnMerge()
+{
+    DeviceRecord existing;
+    existing.id = QStringLiteral("192.168.1.20");
+    existing.ipAddress = QStringLiteral("192.168.1.20");
+    existing.macAddress = QStringLiteral("00:00:00:00:00:00");
+    existing.serialNumber = QStringLiteral("UNKNOWN");
+    existing.manufacturer = QStringLiteral("Example");
+    existing.userLabel = QStringLiteral("Front gate");
+
+    DeviceRecord observation;
+    observation.id = QStringLiteral("camera");
+    observation.ipAddress = existing.ipAddress;
+    observation.macAddress = QStringLiteral("00:11:22:33:44:55");
+    observation.serialNumber = QStringLiteral("SERIAL-1");
+    observation.manufacturer = QStringLiteral("Example");
+    observation.discoverySources << QStringLiteral("Project UDP 9988");
+
+    const DeviceRecord merged = DeviceIdentity::mergeObservations(existing, observation);
+    QCOMPARE(merged.macAddress, observation.macAddress);
+    QCOMPARE(merged.serialNumber, observation.serialNumber);
+    QCOMPARE(merged.userLabel, existing.userLabel);
+}
+
+void DeviceIdentityTest::updatesDnsWhenNetworkAndDnsSourcesArriveTogether()
+{
+    DeviceRecord existing;
+    existing.ipAddress = QStringLiteral("192.168.1.20");
+    existing.macAddress = QStringLiteral("00:11:22:33:44:55");
+    existing.ipv4DnsServer = QStringLiteral("1.1.1.1");
+    existing.ipv4ConfigurationKnown = true;
+
+    DeviceRecord observation = existing;
+    observation.ipv4DnsServer = QStringLiteral("8.8.8.8");
+    observation.discoverySources << QStringLiteral("ONVIF GetNetworkInterfaces")
+                                 << QStringLiteral("ONVIF GetDNS");
+    const DeviceRecord merged = DeviceIdentity::mergeObservations(existing, observation);
+    QCOMPARE(merged.ipv4DnsServer, QStringLiteral("8.8.8.8"));
+}
+
+void DeviceIdentityTest::clearsStaleNetworkProfileAfterVerifiedIpChange()
+{
+    DeviceRecord existing;
+    existing.ipAddress = QStringLiteral("192.168.1.20");
+    existing.macAddress = QStringLiteral("00:11:22:33:44:55");
+    existing.deviceServiceUrl = QStringLiteral("http://192.168.1.20/onvif/device_service");
+    existing.networkInterfaceToken = QStringLiteral("if0");
+    existing.networkSummary = QStringLiteral("192.168.1.20/24");
+    existing.ipv4ConfigurationKnown = true;
+    existing.ipv4Address = existing.ipAddress;
+    existing.ipv4SubnetMask = QStringLiteral("255.255.255.0");
+    existing.ipv4Gateway = QStringLiteral("192.168.1.1");
+    existing.ipv4DnsServer = QStringLiteral("8.8.8.8");
+
+    DeviceRecord observation;
+    observation.ipAddress = QStringLiteral("192.168.1.30");
+    observation.macAddress = existing.macAddress;
+    observation.deviceServiceUrl = QStringLiteral("http://192.168.1.30/onvif/device_service");
+    observation.discoverySources << QStringLiteral("ONVIF WS-Discovery");
+
+    const DeviceRecord merged = DeviceIdentity::mergeObservations(existing, observation);
+    QCOMPARE(merged.ipAddress, QStringLiteral("192.168.1.30"));
+    QCOMPARE(merged.deviceServiceUrl, observation.deviceServiceUrl);
+    QVERIFY(merged.networkInterfaceToken.isEmpty());
+    QVERIFY(!merged.ipv4ConfigurationKnown);
+    QVERIFY(merged.ipv4Address.isEmpty());
+    QVERIFY(merged.ipv4SubnetMask.isEmpty());
+    QVERIFY(merged.ipv4Gateway.isEmpty());
+    QVERIFY(merged.ipv4DnsServer.isEmpty());
+}
+
+void DeviceIdentityTest::doesNotMergeDifferentSerialsAtSameAddress()
+{
+    DeviceRecord previous;
+    previous.ipAddress = QStringLiteral("192.168.1.20");
+    previous.serialNumber = QStringLiteral("SERIAL-A");
+    previous.manufacturer = QStringLiteral("Example");
+    QHash<QString, DeviceRecord> inventory;
+    inventory.insert(QStringLiteral("id:192.168.1.20"), previous);
+
+    DeviceRecord current;
+    current.ipAddress = previous.ipAddress;
+    current.serialNumber = QStringLiteral("SERIAL-B");
+    current.manufacturer = previous.manufacturer;
+    QVERIFY(DeviceIdentity::findMatchingKey(inventory, current).isEmpty());
+}
+
+void DeviceIdentityTest::doesNotMergeUnrelatedStrongIdentityTypesAtSameAddress()
+{
+    DeviceRecord previous;
+    previous.ipAddress = QStringLiteral("192.168.1.20");
+    previous.serialNumber = QStringLiteral("SERIAL-A");
+    previous.manufacturer = QStringLiteral("Example");
+    QHash<QString, DeviceRecord> inventory;
+    inventory.insert(QStringLiteral("serial:example:serial-a"), previous);
+
+    DeviceRecord current;
+    current.ipAddress = previous.ipAddress;
+    current.macAddress = QStringLiteral("00:11:22:33:44:55");
+    QVERIFY(DeviceIdentity::findMatchingKey(inventory, current).isEmpty());
+}
 
 void DeviceIdentityTest::doesNotMergeDifferentMacsWithSameEndpointOrSerial()
 {

@@ -7,8 +7,8 @@
 #include <QProcess>
 
 namespace {
-constexpr int kConnectTimeoutMs = 900;
-constexpr int kIcmpTimeoutMs = 1400;
+constexpr int kConnectTimeoutMs = 450;
+constexpr int kIcmpTimeoutMs = 900;
 // Common management, printing, file-sharing and camera services. Port 25001
 // is listed for CPUNC in the official CP PLUS Orange NVR manual. A positive TCP
 // response only creates an unverified candidate; it does not identify a vendor.
@@ -32,6 +32,12 @@ bool SubnetScanner::isRunning() const { return running_; }
 QString SubnetScanner::probeIdentityKey(const QString &ipv4Address, quint16 port)
 {
     return ipv4Address + QLatin1Char('|') + QString::number(port);
+}
+
+QString SubnetScanner::hostIdentityKey(const QString &ipv4Address,
+                                               const QString &interfaceName)
+{
+    return interfaceName.trimmed() + QLatin1Char('|') + ipv4Address.trimmed();
 }
 
 bool SubnetScanner::appendOpenPort(DeviceRecord &device, quint16 port)
@@ -65,12 +71,13 @@ bool SubnetScanner::isUsableSubnet(const QNetworkAddressEntry &entry)
 
 bool SubnetScanner::start(const QNetworkInterface &interface,
                           const QNetworkAddressEntry &entry,
-                          quint32 maxHosts)
+                          quint32 maxHosts, bool includeDeepScan)
 {
-    return start(QVector<InterfaceTarget>{{interface, entry}}, maxHosts);
+    return start(QVector<InterfaceTarget>{{interface, entry}}, maxHosts, includeDeepScan);
 }
 
-bool SubnetScanner::start(const QVector<InterfaceTarget> &targets, quint32 maxHosts)
+bool SubnetScanner::start(const QVector<InterfaceTarget> &targets, quint32 maxHosts,
+                          bool includeDeepScan)
 {
     if (running_ || targets.isEmpty()) return false;
 
@@ -87,7 +94,7 @@ bool SubnetScanner::start(const QVector<InterfaceTarget> &targets, quint32 maxHo
     noResponseProbes_ = 0;
     sourceBindFailures_ = 0;
 
-    const quint32 scanLimit = maxHosts == 0 ? 4096U : qMin(maxHosts, 4096U);
+    const quint32 scanLimit = maxHosts == 0 ? 1024U : qMin(maxHosts, 1024U);
     QSet<QString> queued;
     QSet<QString> queuedHosts;
     int acceptedSubnets = 0;
@@ -125,7 +132,7 @@ bool SubnetScanner::start(const QVector<InterfaceTarget> &targets, quint32 maxHo
         const quint32 last = broadcast - 1U;
         const quint32 hostCount = last - first + 1U;
         if (maxHosts == 0 && hostCount > scanLimit) {
-            emit statusChanged(tr("Subnet %1 on %2 contains %3 hosts; full scans are limited to 4096 hosts and this subnet was skipped.")
+            emit statusChanged(tr("Subnet %1 on %2 contains %3 hosts; full scans are limited to 1024 hosts and this subnet was skipped.")
                                    .arg(entry.ip().toString(), interface.humanReadableName())
                                    .arg(hostCount));
             continue;
@@ -145,23 +152,28 @@ bool SubnetScanner::start(const QVector<InterfaceTarget> &targets, quint32 maxHo
         for (quint32 host = scanFirst;; ++host) {
             if (host != ip) {
                 const QString address = QHostAddress(host).toString();
-                if (!queuedHosts.contains(address)) {
-                    queuedHosts.insert(address);
-                    pendingIcmp_.append({address, entry.ip(), interface.humanReadableName()});
+                const QString hostKey = hostIdentityKey(address, interface.name());
+                if (!queuedHosts.contains(hostKey)) {
+                    queuedHosts.insert(hostKey);
+                    pendingIcmp_.append({address, entry.ip(), interface.name()});
                 }
                 // Queue only fast, camera-relevant services first. Less common
                 // management/printing ports are deferred until the fast phase ends.
                 for (quint16 port : kFastDevicePorts) {
-                    const QString key = probeIdentityKey(address, port);
+                    const QString key = interface.name() + QLatin1Char('|') +
+                        probeIdentityKey(address, port);
                     if (queued.contains(key)) continue;
                     queued.insert(key);
-                    pending_.append({address, port, entry.ip(), interface.humanReadableName()});
+                    pending_.append({address, port, entry.ip(), interface.name()});
                 }
-                for (quint16 port : kDeepDevicePorts) {
-                    const QString key = probeIdentityKey(address, port);
-                    if (queued.contains(key)) continue;
-                    queued.insert(key);
-                    pendingDeep_.append({address, port, entry.ip(), interface.humanReadableName()});
+                if (includeDeepScan) {
+                    for (quint16 port : kDeepDevicePorts) {
+                        const QString key = interface.name() + QLatin1Char('|') +
+                            probeIdentityKey(address, port);
+                        if (queued.contains(key)) continue;
+                        queued.insert(key);
+                        pendingDeep_.append({address, port, entry.ip(), interface.name()});
+                    }
                 }
             }
             if (host == scanLast) break;
@@ -179,8 +191,13 @@ bool SubnetScanner::start(const QVector<InterfaceTarget> &targets, quint32 maxHo
 
     totalProbes_ = pending_.size() + pendingDeep_.size() + pendingIcmp_.size();
     emit phaseChanged(tr("Fast discovery"));
-    emit statusChanged(tr("Fast scan started across %1 subnet(s): %2 ICMP checks and %3 priority TCP checks queued; %4 deep checks will follow.")
-                           .arg(acceptedSubnets).arg(pendingIcmp_.size()).arg(pending_.size()).arg(pendingDeep_.size()));
+    if (includeDeepScan) {
+        emit statusChanged(tr("Fast scan started across %1 subnet(s): %2 ICMP checks, %3 priority TCP checks and %4 deep checks queued.")
+                               .arg(acceptedSubnets).arg(pendingIcmp_.size()).arg(pending_.size()).arg(pendingDeep_.size()));
+    } else {
+        emit statusChanged(tr("Fast-only discovery started across %1 subnet(s): %2 ICMP checks and %3 priority TCP checks queued; deep-port checks are deferred to Scan subnet.")
+                               .arg(acceptedSubnets).arg(pendingIcmp_.size()).arg(pending_.size()));
+    }
     emit progressChanged(completedProbes_, totalProbes_, candidates_);
     running_ = true;
     scheduler_.start();
@@ -296,14 +313,15 @@ void SubnetScanner::completeIcmpProbe(QProcess *process, bool responded)
     if (it == activeIcmp_.end()) return;
     const QString ip = it->ip;
     const QString interfaceName = it->interfaceName;
+    const QString key = hostIdentityKey(ip, interfaceName);
     activeIcmp_.erase(it);
     if (process) process->deleteLater();
     ++completedProbes_;
     if (responded) {
-        auto candidate = discoveredCandidates_.find(ip);
+        auto candidate = discoveredCandidates_.find(key);
         if (candidate == discoveredCandidates_.end()) {
             DeviceRecord record;
-            record.id = ip;
+            record.id = key;
             record.ipAddress = ip;
             record.manufacturer = QStringLiteral("Unknown");
             record.model = QStringLiteral("Unverified network device");
@@ -311,7 +329,7 @@ void SubnetScanner::completeIcmpProbe(QProcess *process, bool responded)
             record.discoverySources << QStringLiteral("ICMP echo");
             record.interfaceName = interfaceName;
             record.isCandidate = true;
-            candidate = discoveredCandidates_.insert(ip, record);
+            candidate = discoveredCandidates_.insert(key, record);
             ++candidates_;
         } else if (!candidate->discoverySources.contains(QStringLiteral("ICMP echo"))) {
             candidate->discoverySources << QStringLiteral("ICMP echo");
@@ -365,6 +383,7 @@ void SubnetScanner::completeProbe(QTcpSocket *socket, bool connected)
     const QString ip = it->ip;
     const quint16 port = it->port;
     const QString interfaceName = it->interfaceName;
+    const QString key = hostIdentityKey(ip, interfaceName);
     if (it->timeout) {
         it->timeout->stop();
         it->timeout->deleteLater();
@@ -379,10 +398,10 @@ void SubnetScanner::completeProbe(QTcpSocket *socket, bool connected)
     emit progressChanged(completedProbes_, totalProbes_, candidates_);
 
     if (connected) {
-        auto it = discoveredCandidates_.find(ip);
+        auto it = discoveredCandidates_.find(key);
         if (it == discoveredCandidates_.end()) {
             DeviceRecord candidate;
-            candidate.id = ip;
+            candidate.id = key;
             candidate.ipAddress = ip;
             candidate.manufacturer = QStringLiteral("Unknown");
             candidate.model = QStringLiteral("Unverified network device");
@@ -391,7 +410,7 @@ void SubnetScanner::completeProbe(QTcpSocket *socket, bool connected)
             candidate.interfaceName = interfaceName;
             appendOpenPort(candidate, port);
             candidate.isCandidate = true;
-            it = discoveredCandidates_.insert(ip, candidate);
+            it = discoveredCandidates_.insert(key, candidate);
             ++candidates_;
             emit candidateFound(it.value());
         } else {

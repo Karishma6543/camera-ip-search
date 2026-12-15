@@ -6,8 +6,10 @@ namespace {
 bool parseIpv4(const QString &text, quint32 *value)
 {
     QHostAddress address;
-    if (!address.setAddress(text.trimmed()) ||
-        address.protocol() != QAbstractSocket::IPv4Protocol)
+    const QString normalized = text.trimmed();
+    if (!address.setAddress(normalized) ||
+        address.protocol() != QAbstractSocket::IPv4Protocol ||
+        address.toString() != normalized)
         return false;
     if (value) *value = address.toIPv4Address();
     return true;
@@ -25,7 +27,9 @@ bool parseUnicastIpv4(const QString &text, quint32 *value)
     // Reject the reserved 0/8 and 240/4 ranges for device, gateway and DNS
     // addresses. These are not ordinary unicast host addresses.
     const quint32 firstOctet = (parsed >> 24U) & 0xffU;
-    if (firstOctet == 0U || firstOctet >= 240U)
+    const quint32 secondOctet = (parsed >> 16U) & 0xffU;
+    if (firstOctet == 0U || firstOctet >= 240U ||
+        (firstOctet == 169U && secondOctet == 254U))
         return false;
 
     if (value) *value = parsed;

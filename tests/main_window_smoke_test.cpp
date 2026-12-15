@@ -43,6 +43,7 @@ class MainWindowSmokeTest final : public QObject
 private slots:
     void startupShowsOperationHistory();
     void noInventoryDatabaseIsCreated();
+    void preservesMalformedSavedInventoryOnNextObservation();
     void officialOxitaLogoIsBundledAndDisplayed();
     void exposesAllWorkspacesAndAutomationControls();
     void inventoryStartsWithGuidanceAndCompactColumns();
@@ -51,6 +52,8 @@ private slots:
     void initializeActionUsesEmbeddedCameraSetupWorkflow();
     void networkInterfaceHotplugMonitorIsEnabled();
     void liveDevicesExpireAfterDisconnect();
+    void doesNotMergeDifferentMacsWithSameSerialInLiveTable();
+    void keepsSameIpCandidatesFromDifferentInterfacesSeparate();
     void manualCandidatesAreSessionOnly();
     void exportsInventoryAsUtf8CsvWithEscapedFields();
     void discoveryServiceStartsAndCancelsOnSelectedPhysicalInterface();
@@ -127,6 +130,38 @@ void MainWindowSmokeTest::liveDevicesExpireAfterDisconnect()
     live->setItem(0, 1, ip);
     QVERIFY(QMetaObject::invokeMethod(timer, "timeout", Qt::DirectConnection));
     QCOMPARE(live->rowCount(), 0);
+}
+
+void MainWindowSmokeTest::preservesMalformedSavedInventoryOnNextObservation()
+{
+    QStandardPaths::setTestModeEnabled(true);
+    const QString directory = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+    QVERIFY(QDir().mkpath(directory));
+    const QString path = directory + QStringLiteral("/saved-inventory.json");
+    const QByteArray corrupt = QByteArrayLiteral("{malformed inventory");
+    {
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        QCOMPARE(file.write(corrupt), qint64(corrupt.size()));
+    }
+
+    MainWindow window;
+    auto *discovery = window.findChild<DiscoveryService *>();
+    QVERIFY(discovery);
+    DeviceRecord observed;
+    observed.id = QStringLiteral("00:11:22:33:44:55");
+    observed.ipAddress = QStringLiteral("192.0.2.10");
+    observed.macAddress = QStringLiteral("00:11:22:33:44:55");
+    observed.manufacturer = QStringLiteral("Oxita");
+    observed.model = QStringLiteral("Test camera");
+    observed.discoverySources << QStringLiteral("ONVIF WS-Discovery");
+    emit discovery->deviceFound(observed);
+
+    QFile preserved(path);
+    QVERIFY(preserved.open(QIODevice::ReadOnly));
+    QCOMPARE(preserved.readAll(), corrupt);
+    preserved.close();
+    QVERIFY(preserved.remove());
 }
 
 void MainWindowSmokeTest::officialOxitaLogoIsBundledAndDisplayed()
@@ -292,6 +327,65 @@ void MainWindowSmokeTest::inventoryStartsWithGuidanceAndCompactColumns()
     QVERIFY(workspacePages);
     QCOMPARE(workspacePages->parentWidget(), rightWorkspace);
     QVERIFY(window.styleSheet().contains(QStringLiteral("#C62836")));
+}
+
+void MainWindowSmokeTest::doesNotMergeDifferentMacsWithSameSerialInLiveTable()
+{
+    QStandardPaths::setTestModeEnabled(true);
+    MainWindow window;
+    auto *live = window.findChild<QTableWidget *>(QStringLiteral("deviceTable"));
+    auto *discovery = window.findChild<DiscoveryService *>();
+    QVERIFY(live);
+    QVERIFY(discovery);
+
+    DeviceRecord first;
+    first.id = QStringLiteral("camera-a");
+    first.ipAddress = QStringLiteral("192.0.2.20");
+    first.macAddress = QStringLiteral("00:11:22:33:44:55");
+    first.manufacturer = QStringLiteral("Acme");
+    first.model = QStringLiteral("Cam X");
+    first.serialNumber = QStringLiteral("SERIAL-1");
+    first.onvifEndpoint = QStringLiteral("urn:uuid:camera-shared-endpoint");
+    first.discoverySources << QStringLiteral("ONVIF WS-Discovery");
+    emit discovery->deviceFound(first);
+    QCOMPARE(live->rowCount(), 1);
+
+    DeviceRecord second = first;
+    second.id = QStringLiteral("camera-b");
+    second.macAddress = QStringLiteral("00:11:22:33:44:66");
+    emit discovery->deviceFound(second);
+
+    QCOMPARE(live->rowCount(), 2);
+    QStringList macs;
+    for (int row = 0; row < live->rowCount(); ++row) {
+        const auto *item = live->item(row, 5);
+        if (item) macs << item->text();
+    }
+    QVERIFY(macs.contains(QStringLiteral("00:11:22:33:44:55")));
+    QVERIFY(macs.contains(QStringLiteral("00:11:22:33:44:66")));
+}
+
+void MainWindowSmokeTest::keepsSameIpCandidatesFromDifferentInterfacesSeparate()
+{
+    MainWindow window;
+    auto *live = window.findChild<QTableWidget *>(QStringLiteral("deviceTable"));
+    auto *discovery = window.findChild<DiscoveryService *>();
+    QVERIFY(live);
+    QVERIFY(discovery);
+
+    DeviceRecord ethernet;
+    ethernet.id = QStringLiteral("192.168.1.50");
+    ethernet.ipAddress = QStringLiteral("192.168.1.50");
+    ethernet.interfaceName = QStringLiteral("eth0");
+    ethernet.isCandidate = true;
+    ethernet.discoverySources << QStringLiteral("Local subnet TCP scan");
+    emit discovery->deviceFound(ethernet);
+
+    DeviceRecord wifi = ethernet;
+    wifi.interfaceName = QStringLiteral("wlan0");
+    emit discovery->deviceFound(wifi);
+
+    QCOMPARE(live->rowCount(), 2);
 }
 
 void MainWindowSmokeTest::manualCandidatesAreSessionOnly()
@@ -1125,7 +1219,7 @@ void MainWindowSmokeTest::sendsAndVerifiesOnvifFactoryResetRequest()
                     responseBody = QByteArrayLiteral(
                         "<s:Envelope xmlns:s='http://www.w3.org/2003/05/soap-envelope' "
                         "xmlns:tds='http://www.onvif.org/ver10/device/wsdl'><s:Body>"
-                        "<tds:GetDeviceInformationResponse><tds:SerialNumber>factory-reset-serial</tds:SerialNumber>"
+                        "<tds:GetDeviceInformationResponse><tds:Manufacturer>Test Vendor</tds:Manufacturer><tds:SerialNumber>factory-reset-serial</tds:SerialNumber>"
                         "<tds:HardwareId>factory-reset-hardware</tds:HardwareId>"
                         "</tds:GetDeviceInformationResponse></s:Body></s:Envelope>");
                 } else if (body.contains("SetSystemFactoryDefault") &&
@@ -1160,6 +1254,7 @@ void MainWindowSmokeTest::sendsAndVerifiesOnvifFactoryResetRequest()
     DeviceRecord device;
     device.ipAddress = QStringLiteral("127.0.0.1");
     device.deviceServiceUrl = QStringLiteral("http://127.0.0.1:%1/onvif/device_service").arg(camera.serverPort());
+    device.manufacturer = QStringLiteral("Test Vendor");
     device.serialNumber = QStringLiteral("factory-reset-serial");
     device.hardwareId = QStringLiteral("factory-reset-hardware");
     device.onvifEndpoint = QStringLiteral("urn:uuid:factory-reset-test");

@@ -17,7 +17,7 @@ See:
 
 - C++20 and Qt 6 Widgets for the desktop UI
 - Qt Network for UDP discovery, TCP reachability and ONVIF HTTP/SOAP requests
-- Qt SQL with SQLite for local, non-sensitive inventory and operation history
+- Qt Core `QSaveFile` and JSON for app-private saved inventory and bounded operation history
 - Qt Concurrent for bounded asynchronous application work
 - CMake and Qt Test
 - Python 3.12+ for deterministic simulator fixture tests
@@ -67,16 +67,16 @@ Discovery is local-link IPv4 only; multicast and limited broadcast do not cross 
 - A successful new-address check followed by a failed gateway stage is reported as a partial outcome with recovery guidance; automatic rollback is not guaranteed.
 - Batch operations require stable device identity, duplicate detection, explicit target results and preflight before execution.
 - Firmware candidate checks are not signature verification. Firmware flashing remains unavailable.
-- No undocumented vendor commands are guessed. ONVIF reboot is implemented with response validation; activation/password changes, firmware updates, stream preview/snapshot, imaging/PTZ, event management and NVR operations remain unavailable unless a verified adapter implements them. Factory reset request code is present but the UI control remains disabled pending hardware validation.
+- No undocumented vendor commands are guessed. ONVIF reboot is implemented with response validation; universal activation/password changes, firmware updates, snapshot export, imaging/PTZ, event management and NVR operations remain unavailable unless a verified adapter implements them. Manual RTSP/RTSPS preview is implemented, but physical stream/codec interoperability remains unverified. Factory reset request code is present but the UI control remains disabled pending hardware validation.
 
 ## Reliability and security
 
 - Bound network response sizes and use explicit timeouts/cancellation.
 - Treat malformed, stale, oversized and ambiguous responses as failures or Unknown.
 - Do not log credentials, tokens or raw sensitive SOAP payloads.
-- SQLite integrity is checked before schema migration; migrations are transactional and versioned.
+- JSON writes use atomic file replacement. Malformed or unsupported existing JSON files are preserved rather than silently overwritten; schema versioning and backup/restore are not implemented.
 - Simulator and loopback tests supplement, but do not replace, physical-network and hardware acceptance.
 
 ## Implementation status
 
-The repository includes the pre-production discovery, inventory, diagnostics, safety-preflight and automated test foundations described above. It is not production-certified. Exact-model camera interoperability, physical-interface multicast/broadcast, credential security, TLS/WS-Security, backup/restore and interrupted/disk-full recovery, release packaging and hardware-specific state-changing operations still require validation or implementation.
+The repository includes the pre-production discovery, inventory, diagnostics, safety-preflight and automated test foundations described above. It is not production-certified. Exact-model camera interoperability, physical-interface multicast/broadcast, credential security, TLS/WS-Security, JSON schema versioning, backup/restore and interrupted/disk-full recovery, release packaging and hardware-specific state-changing operations still require validation or implementation.

@@ -13,6 +13,7 @@ class SoapPeerFixture
 public:
     QTcpServer server;
     std::function<QByteArray(const QByteArray &)> respond;
+    int requestCount = 0;
 
     bool listen()
     {
@@ -36,8 +37,9 @@ public:
                     if (request.size() < headerEnd + 4 + bodyLength) return;
                     peer->setProperty("handled", true);
                     const QByteArray soap = request.mid(headerEnd + 4, bodyLength);
+                    ++requestCount;
                     const QByteArray body = soap.contains("GetDeviceInformation")
-                        ? QByteArrayLiteral("<Envelope><GetDeviceInformationResponse><SerialNumber>test-serial</SerialNumber><HardwareId>test-hardware</HardwareId></GetDeviceInformationResponse></Envelope>")
+                        ? QByteArrayLiteral("<Envelope><GetDeviceInformationResponse><Manufacturer>Test Vendor</Manufacturer><SerialNumber>test-serial</SerialNumber><HardwareId>test-hardware</HardwareId></GetDeviceInformationResponse></Envelope>")
                         : (respond ? respond(soap) : QByteArray());
                     const QByteArray response = QByteArrayLiteral(
                         "HTTP/1.1 200 OK\r\nContent-Type: application/soap+xml\r\nContent-Length: ")
@@ -89,6 +91,7 @@ DeviceRecord onvifDevice(const QString &endpoint)
     device.ipAddress = QStringLiteral("127.0.0.1");
     device.deviceServiceUrl = endpoint;
     device.networkInterfaceToken = QStringLiteral("lan");
+    device.manufacturer = QStringLiteral("Test Vendor");
     device.serialNumber = QStringLiteral("test-serial");
     device.hardwareId = QStringLiteral("test-hardware");
     device.onvifEndpoint = QStringLiteral("urn:uuid:network-write-integration");
@@ -102,6 +105,8 @@ class OnvifNetworkWriteIntegrationTest final : public QObject
     Q_OBJECT
 private slots:
     void dhcpAcceptedButReadbackMismatchIsFailure();
+    void blocksHardwareIdOnlyIdentityBeforeNetworkWrite();
+    void blocksSerialWithoutManufacturerBeforeNetworkWrite();
     void dnsAcceptedButReadbackMismatchIsFailure();
     void staticIpv4ReconnectsAndVerifiesAtChangedAddress();
     void staticIpv4RejectsStaleReadback();
@@ -142,6 +147,66 @@ void OnvifNetworkWriteIntegrationTest::dhcpAcceptedButReadbackMismatchIsFailure(
     QTRY_VERIFY_WITH_TIMEOUT(finished, 3000);
     QVERIFY(!succeeded);
     QVERIFY(message.contains(QStringLiteral("read back"), Qt::CaseInsensitive));
+}
+
+void OnvifNetworkWriteIntegrationTest::blocksHardwareIdOnlyIdentityBeforeNetworkWrite()
+{
+    SoapPeerFixture camera;
+    QVERIFY(camera.listen());
+    DeviceRecord device = onvifDevice(camera.endpoint());
+    device.serialNumber.clear();
+    device.manufacturer.clear();
+    device.macAddress.clear();
+    device.hardwareId = QStringLiteral("MODEL-HW-REV-A");
+
+    DiscoveryService service;
+    bool finished = false;
+    bool succeeded = true;
+    QString detail;
+    QObject::connect(&service, &DiscoveryService::maintenanceOperationFinished, &service,
+        [&finished, &succeeded, &detail](const DeviceRecord &, const QString &operation,
+                                         bool ok, const QString &message) {
+            if (operation != QStringLiteral("DHCP configuration")) return;
+            finished = true;
+            succeeded = ok;
+            detail = message;
+        });
+
+    service.configureDhcp(device, false);
+    QTRY_VERIFY_WITH_TIMEOUT(finished, 3000);
+    QVERIFY(!succeeded);
+    QVERIFY(detail.contains(QStringLiteral("hardware ID"), Qt::CaseInsensitive) ||
+            detail.contains(QStringLiteral("manufacturer/serial"), Qt::CaseInsensitive));
+    QCOMPARE(camera.requestCount, 0);
+}
+
+void OnvifNetworkWriteIntegrationTest::blocksSerialWithoutManufacturerBeforeNetworkWrite()
+{
+    SoapPeerFixture camera;
+    QVERIFY(camera.listen());
+    DeviceRecord device = onvifDevice(camera.endpoint());
+    device.manufacturer.clear();
+    device.macAddress.clear();
+    device.hardwareId.clear();
+
+    DiscoveryService service;
+    bool finished = false;
+    bool succeeded = true;
+    QString detail;
+    QObject::connect(&service, &DiscoveryService::maintenanceOperationFinished, &service,
+        [&finished, &succeeded, &detail](const DeviceRecord &, const QString &operation,
+                                         bool ok, const QString &message) {
+            if (operation != QStringLiteral("DHCP configuration")) return;
+            finished = true;
+            succeeded = ok;
+            detail = message;
+        });
+
+    service.configureDhcp(device, false);
+    QTRY_VERIFY_WITH_TIMEOUT(finished, 3000);
+    QVERIFY(!succeeded);
+    QVERIFY(detail.contains(QStringLiteral("manufacturer/serial"), Qt::CaseInsensitive));
+    QCOMPARE(camera.requestCount, 0);
 }
 
 void OnvifNetworkWriteIntegrationTest::dnsAcceptedButReadbackMismatchIsFailure()

@@ -355,20 +355,39 @@ QString localStorePath(const QString &name)
     if (directory.isEmpty() || !QDir().mkpath(directory)) return {};
     return directory + QLatin1Char('/') + name;
 }
-QJsonArray readLocalArray(const QString &name)
+bool readLocalArray(const QString &name, QJsonArray *array)
 {
+    if (!array) return false;
     const QString path = localStorePath(name);
-    if (path.isEmpty()) return {};
+    if (path.isEmpty()) return false;
     QFile file(path);
-    if (!file.open(QIODevice::ReadOnly)) return {};
+    if (!file.exists()) {
+        *array = {};
+        return true;
+    }
+    if (!file.open(QIODevice::ReadOnly)) return false;
     QJsonParseError error;
     const QJsonDocument document = QJsonDocument::fromJson(file.readAll(), &error);
-    return error.error == QJsonParseError::NoError && document.isArray() ? document.array() : QJsonArray{};
+    if (error.error != QJsonParseError::NoError || !document.isArray())
+        return false;
+    *array = document.array();
+    return true;
 }
 bool writeLocalArray(const QString &name, const QJsonArray &array)
 {
     const QString path = localStorePath(name);
     if (path.isEmpty()) return false;
+
+    // Never replace a damaged or unknown-format store with an empty snapshot.
+    QFile existing(path);
+    if (existing.exists()) {
+        if (!existing.open(QIODevice::ReadOnly)) return false;
+        QJsonParseError error;
+        const QJsonDocument previous = QJsonDocument::fromJson(existing.readAll(), &error);
+        if (error.error != QJsonParseError::NoError || !previous.isArray())
+            return false;
+    }
+
     QSaveFile file(path);
     if (!file.open(QIODevice::WriteOnly)) return false;
     if (file.write(QJsonDocument(array).toJson(QJsonDocument::Compact)) < 0) return false;
@@ -422,11 +441,37 @@ DeviceRecord deviceFromJson(const QJsonObject &o)
 }
 QString inventoryIdentity(const DeviceRecord &d)
 {
-    if(!d.macAddress.trimmed().isEmpty()) return "mac:"+d.macAddress.trimmed().toUpper();
-    if(!d.serialNumber.trimmed().isEmpty()&&!d.manufacturer.trimmed().isEmpty())
-        return "serial:"+d.manufacturer.trimmed().toLower()+":"+d.serialNumber.trimmed().toLower();
-    if(!d.onvifEndpoint.trimmed().isEmpty()) return "endpoint:"+d.onvifEndpoint.trimmed().toLower();
-    return "id:"+(d.id.isEmpty()?d.ipAddress:d.id);
+    const QString mac = DeviceIdentity::normalizeMacAddress(d.macAddress);
+    const QString serial = d.serialNumber.trimmed().toLower();
+    const QString manufacturer = d.manufacturer.trimmed().toLower();
+    const bool knownSerial = !serial.isEmpty() && serial != QStringLiteral("unknown") &&
+        serial != QStringLiteral("n/a") && !serial.contains(QStringLiteral("unknown")) &&
+        !serial.contains(QStringLiteral("unverified"));
+    const bool knownManufacturer = !manufacturer.isEmpty() &&
+        manufacturer != QStringLiteral("unknown") &&
+        manufacturer != QStringLiteral("n/a") &&
+        !manufacturer.contains(QStringLiteral("unknown")) &&
+        !manufacturer.contains(QStringLiteral("unverified"));
+    if (!mac.isEmpty()) {
+        return QStringLiteral("mac:") + mac +
+            (knownSerial
+                 ? QStringLiteral("|serial:") + serial +
+                       (knownManufacturer ? QStringLiteral("|vendor:") + manufacturer : QString())
+                 : QString());
+    }
+    if (!serial.isEmpty() && !manufacturer.isEmpty() &&
+        manufacturer != QStringLiteral("unknown") &&
+        manufacturer != QStringLiteral("n/a") &&
+        !manufacturer.contains(QStringLiteral("unknown"))) {
+        return QStringLiteral("serial:") + manufacturer + QLatin1Char(':') + serial;
+    }
+    if (!d.onvifEndpoint.trimmed().isEmpty())
+        return QStringLiteral("endpoint:") + d.onvifEndpoint.trimmed().toLower();
+    if (!d.ipAddress.trimmed().isEmpty()) {
+        return QStringLiteral("ip:%1|%2")
+            .arg(d.interfaceName.trimmed(), d.ipAddress.trimmed());
+    }
+    return QStringLiteral("id:") + d.id;
 }
 }
 
@@ -1402,10 +1447,10 @@ void MainWindow::buildUi()
 
         lastScanScopeSummary_ = scanScopes.join(QStringLiteral("; "));
         if (!targets.isEmpty()) {
-            if (!subnetScanner_->start(targets, 4096)) {
+            if (!subnetScanner_->start(targets, 512, false)) {
                 updateStatus(tr("Protocol discovery is active, but no eligible local IPv4 subnet could be scanned. Check adapter state and IPv4 configuration."));
             } else {
-                updateStatus(tr("Running ONVIF / SSDP / Oxita discovery plus a bounded TCP sweep across %1 active interface subnet(s).")
+                updateStatus(tr("Running ONVIF / SSDP / Oxita discovery plus a fast 512-host TCP sweep across %1 active interface subnet(s).")
                                  .arg(targets.size()));
             }
         } else {
@@ -1452,17 +1497,17 @@ void MainWindow::buildUi()
             const quint32 network = ip & mask;
             const quint32 broadcast = network | ~mask;
             const quint32 hostCount = broadcast - network - 1U;
-            constexpr quint32 scanLimit = 4096;
+            constexpr quint32 scanLimit = 1024;
             if (hostCount > scanLimit) {
                 QMessageBox::warning(this, tr("Large subnet"),
-                    tr("This subnet contains %1 usable hosts. To keep the scan bounded, a 4,096-address window around this computer will be scanned. Devices outside this window may not be discovered.")
+                    tr("This subnet contains %1 usable hosts. To keep the scan bounded, a 1,024-address window around this computer will be scanned. Devices outside this window may not be discovered.")
                         .arg(hostCount));
             }
 
             scanElapsedTimer_.start();
             scanPhase_ = tr("Fast discovery");
             if (scanProgressLabel_) scanProgressLabel_->setText(tr("Starting fast subnet scan…"));
-            if (subnetScanner_->start(interface, entry, scanLimit)) {
+            if (subnetScanner_->start(interface, entry, scanLimit, true)) {
                 deviceTable_->setRowCount(0);
                 updateDeviceSummary();
                 scanButton_->setEnabled(false);
@@ -1600,16 +1645,17 @@ void MainWindow::buildUi()
         dialog.setWindowTitle(tr("Application settings"));
         dialog.setMinimumWidth(460);
         auto *layout = new QVBoxLayout(&dialog);
-        auto *heading = new QLabel(tr("Live-only discovery"), &dialog);
+        auto *heading = new QLabel(tr("Local application data"), &dialog);
         heading->setObjectName(QStringLiteral("sectionTitle"));
         layout->addWidget(heading);
         layout->addWidget(mutedLabel(
-            tr("Discovered devices are held only in memory for the active scan session. No device inventory database, saved inventory or scan history is created. Stopping discovery clears the results."),
+            tr("Live scan results are session-only. Confirmed device metadata and recent operation history are stored in app-private JSON files (saved-inventory.json and operation-history.json). Saved inventory is historical, not a live reachability result. Camera passwords and session-scoped ONVIF interface tokens are not persisted."),
             &dialog));
         layout->addWidget(mutedLabel(
-            tr("Application version: %1\nSelected scan interface: %2")
+            tr("Application version: %1\nSelected scan interface: %2\nApplication data folder: %3")
                 .arg(QCoreApplication::applicationVersion(),
-                     interfaceSelector_ ? interfaceSelector_->currentText() : tr("Not selected")),
+                     interfaceSelector_ ? interfaceSelector_->currentText() : tr("Not selected"),
+                     QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)),
             &dialog));
         auto *buttons = new QDialogButtonBox(QDialogButtonBox::Close, &dialog);
         layout->addWidget(buttons);
@@ -2399,7 +2445,12 @@ void MainWindow::refreshOperationHistory()
 {
     if (!historyTable_) return;
     historyTable_->setRowCount(0);
-    for (const auto &value : readLocalArray(QStringLiteral("operation-history.json"))) {
+    QJsonArray history;
+    if (!readLocalArray(QStringLiteral("operation-history.json"), &history)) {
+        qWarning() << "Could not read operation history; the existing file was preserved";
+        return;
+    }
+    for (const auto &value : history) {
         if (!value.isArray()) continue;
         const QJsonArray fields=value.toArray(); if(fields.size()!=5) continue;
         const int row=historyTable_->rowCount(); historyTable_->insertRow(row);
@@ -2417,19 +2468,69 @@ void MainWindow::loadSavedInventory()
 {
     if(!savedInventoryTable_) return;
     savedInventory_.clear(); savedInventoryTable_->setRowCount(0);
-    for(const auto &value:readLocalArray(QStringLiteral("saved-inventory.json"))){if(!value.isObject())continue;const DeviceRecord d=deviceFromJson(value.toObject());if(d.ipAddress.isEmpty())continue;savedInventory_.push_back(d);const int row=savedInventoryTable_->rowCount();savedInventoryTable_->insertRow(row);const QStringList cells{d.ipAddress,d.userLabel,d.manufacturer,d.model,d.macAddress,d.serialNumber,d.lastSeenAt};for(int col=0;col<cells.size();++col)savedInventoryTable_->setItem(row,col,new QTableWidgetItem(cells.at(col)));}
+    QJsonArray inventory;
+    if (!readLocalArray(QStringLiteral("saved-inventory.json"), &inventory)) {
+        qWarning() << "Could not read saved inventory; the existing file was preserved";
+        return;
+    }
+    for (const auto &value : inventory) {
+        if (!value.isObject()) continue;
+        const DeviceRecord d = deviceFromJson(value.toObject());
+        if (d.ipAddress.isEmpty()) continue;
+        savedInventory_.push_back(d);
+        const int row = savedInventoryTable_->rowCount();
+        savedInventoryTable_->insertRow(row);
+        const QStringList cells{d.ipAddress, d.userLabel, d.manufacturer, d.model,
+                                d.macAddress, d.serialNumber, d.lastSeenAt};
+        for (int col = 0; col < cells.size(); ++col)
+            savedInventoryTable_->setItem(row, col, new QTableWidgetItem(cells.at(col)));
+    }
 }
 void MainWindow::saveInventoryRecord(const DeviceRecord &device)
 {
     if(device.ipAddress.trimmed().isEmpty() || device.isCandidate ||
        device.discoverySources.contains(QStringLiteral("Manual"))) return;
-    const QString key=inventoryIdentity(device);int match=-1;
-    for(int i=0;i<savedInventory_.size();++i)if(inventoryIdentity(savedInventory_.at(i))==key){match=i;break;}
-    DeviceRecord safe=device;safe.networkInterfaceToken.clear();safe.reachabilityStatus=QStringLiteral("Not checked");safe.reachabilityCheckedAt.clear();
-    if(match>=0)savedInventory_[match]=safe;else savedInventory_.push_back(safe);
-    QJsonArray entries;for(const auto &item:savedInventory_)entries.append(deviceToJson(item));
-    if(!writeLocalArray(QStringLiteral("saved-inventory.json"),entries))qWarning()<<"Could not persist saved camera inventory";
-    if(savedInventoryTable_){const int row=match>=0?match:savedInventoryTable_->rowCount();if(match<0)savedInventoryTable_->insertRow(row);const QStringList cells{safe.ipAddress,safe.userLabel,safe.manufacturer,safe.model,safe.macAddress,safe.serialNumber,safe.lastSeenAt};for(int col=0;col<cells.size();++col)savedInventoryTable_->setItem(row,col,new QTableWidgetItem(cells.at(col)));}
+    QHash<QString, DeviceRecord> existingInventory;
+    for (const DeviceRecord &saved : savedInventory_)
+        existingInventory.insert(inventoryIdentity(saved), saved);
+    const QString matchedIdentity = DeviceIdentity::findMatchingKey(existingInventory, device);
+    int match = -1;
+    if (!matchedIdentity.isEmpty()) {
+        for (int i = 0; i < savedInventory_.size(); ++i) {
+            if (inventoryIdentity(savedInventory_.at(i)) == matchedIdentity) {
+                match = i;
+                break;
+            }
+        }
+    }
+    DeviceRecord safe = match >= 0
+        ? DeviceIdentity::mergeObservations(savedInventory_.at(match), device)
+        : device;
+    if (match >= 0 && safe.userLabel.trimmed().isEmpty())
+        safe.userLabel = savedInventory_.at(match).userLabel;
+    safe.networkInterfaceToken.clear();
+    safe.reachabilityStatus = QStringLiteral("Not checked");
+    safe.reachabilityCheckedAt.clear();
+
+    QVector<DeviceRecord> nextInventory = savedInventory_;
+    if (match >= 0) nextInventory[match] = safe;
+    else nextInventory.push_back(safe);
+    QJsonArray entries;
+    for (const auto &item : nextInventory) entries.append(deviceToJson(item));
+    if (!writeLocalArray(QStringLiteral("saved-inventory.json"), entries)) {
+        qWarning() << "Could not persist saved camera inventory; the previous file was preserved";
+        updateStatus(tr("Saved inventory was not changed because its local file could not be safely updated."));
+        return;
+    }
+    savedInventory_ = nextInventory;
+    if (savedInventoryTable_) {
+        const int row = match >= 0 ? match : savedInventoryTable_->rowCount();
+        if (match < 0) savedInventoryTable_->insertRow(row);
+        const QStringList cells{safe.ipAddress, safe.userLabel, safe.manufacturer,
+                                safe.model, safe.macAddress, safe.serialNumber, safe.lastSeenAt};
+        for (int col = 0; col < cells.size(); ++col)
+            savedInventoryTable_->setItem(row, col, new QTableWidgetItem(cells.at(col)));
+    }
 }
 
 void MainWindow::exportDiagnosticBundle()
@@ -2869,30 +2970,52 @@ void MainWindow::upsertDevice(DeviceRecord device)
             ? ipItem->data(Qt::UserRole + 2).toString().trimmed() : QString();
         const QString incomingMac = device.macAddress.trimmed();
         const QString incomingEndpoint = device.onvifEndpoint.trimmed();
-        const auto normalizeMac = [](QString value) {
-            value = value.trimmed().toUpper();
-            value.replace(QLatin1Char('-'), QLatin1Char(':'));
-            return value;
-        };
-        const QString normalizedExistingMac = normalizeMac(existingMac);
-        const QString normalizedIncomingMac = normalizeMac(incomingMac);
+        const QString normalizedExistingMac = DeviceIdentity::normalizeMacAddress(existingMac);
+        const QString normalizedIncomingMac = DeviceIdentity::normalizeMacAddress(incomingMac);
         const bool compatibleMac = normalizedExistingMac.isEmpty() ||
             normalizedIncomingMac.isEmpty() ||
             normalizedExistingMac == normalizedIncomingMac;
         const bool sameMac = !normalizedIncomingMac.isEmpty() &&
             normalizedIncomingMac == normalizedExistingMac;
-        const bool sameEndpoint = compatibleMac && !incomingEndpoint.isEmpty() &&
+        const auto knownIdentityValue = [](const QString &value) {
+            const QString normalized = value.trimmed().toLower();
+            return !normalized.isEmpty() && normalized != QStringLiteral("n/a") &&
+                !normalized.contains(QStringLiteral("unknown")) &&
+                !normalized.contains(QStringLiteral("unverified"));
+        };
+        const QString existingSerial = serialItem ? serialItem->text().trimmed() : QString();
+        const QString existingManufacturer = manufacturerItem ? manufacturerItem->text().trimmed() : QString();
+        const bool existingSerialKnown = knownIdentityValue(existingSerial);
+        const bool incomingSerialKnown = knownIdentityValue(device.serialNumber);
+        const bool existingManufacturerKnown = knownIdentityValue(existingManufacturer);
+        const bool incomingManufacturerKnown = knownIdentityValue(device.manufacturer);
+        const bool serialConflict = existingSerialKnown && incomingSerialKnown &&
+            (existingSerial.compare(device.serialNumber.trimmed(), Qt::CaseInsensitive) != 0 ||
+             (existingManufacturerKnown && incomingManufacturerKnown &&
+              existingManufacturer.compare(device.manufacturer.trimmed(), Qt::CaseInsensitive) != 0));
+        const bool sameSerial = compatibleMac && existingSerialKnown && incomingSerialKnown &&
+            existingManufacturerKnown && incomingManufacturerKnown &&
+            existingSerial.compare(device.serialNumber.trimmed(), Qt::CaseInsensitive) == 0 &&
+            existingManufacturer.compare(device.manufacturer.trimmed(), Qt::CaseInsensitive) == 0;
+        const bool existingHasStrongIdentity = !normalizedExistingMac.isEmpty() ||
+            (existingSerialKnown && existingManufacturerKnown);
+        const bool incomingHasStrongIdentity = !normalizedIncomingMac.isEmpty() ||
+            (incomingSerialKnown && incomingManufacturerKnown);
+        const bool sameMacWithoutSerialConflict = sameMac && !serialConflict;
+        const bool unrelatedStrongIdentities = existingHasStrongIdentity &&
+            incomingHasStrongIdentity && !sameMacWithoutSerialConflict && !sameSerial;
+        const bool sameEndpoint = compatibleMac && !serialConflict &&
+            !unrelatedStrongIdentities && !incomingEndpoint.isEmpty() &&
             !existingEndpoint.isEmpty() &&
             incomingEndpoint.compare(existingEndpoint, Qt::CaseInsensitive) == 0;
-        const bool sameSerial = compatibleMac && !device.serialNumber.trimmed().isEmpty() && serialItem &&
-            !serialItem->text().trimmed().isEmpty() && manufacturerItem &&
-            !manufacturerItem->text().trimmed().isEmpty() &&
-            device.serialNumber.trimmed().compare(serialItem->text().trimmed(), Qt::CaseInsensitive) == 0 &&
-            device.manufacturer.trimmed().compare(manufacturerItem->text().trimmed(), Qt::CaseInsensitive) == 0;
-        const bool sameIpWithoutIdentityConflict = compatibleMac &&
+        const QString existingInterface = ipItem
+            ? ipItem->data(Qt::UserRole + 1).toString().trimmed() : QString();
+        const bool sameInterface = existingInterface == device.interfaceName.trimmed();
+        const bool sameIpWithoutIdentityConflict = sameInterface &&
+            compatibleMac && !serialConflict && !unrelatedStrongIdentities &&
             !device.ipAddress.trimmed().isEmpty() &&
             existingIp.compare(device.ipAddress.trimmed(), Qt::CaseInsensitive) == 0;
-        if (sameMac || sameEndpoint || sameSerial || sameIpWithoutIdentityConflict) {
+        if (sameMacWithoutSerialConflict || sameEndpoint || sameSerial || sameIpWithoutIdentityConflict) {
             row = i;
             break;
         }
@@ -2969,19 +3092,28 @@ void MainWindow::upsertDevice(DeviceRecord device)
     auto *ipItem = new QTableWidgetItem(device.ipAddress);
     // Keep scanned IPv4 addresses readable even if a platform palette overrides the table text colour.
     ipItem->setForeground(QColor(QStringLiteral("#F4F4F4")));
+    const bool networkInterfacesUpdated =
+        device.discoverySources.contains(QStringLiteral("ONVIF GetNetworkInterfaces"));
+    const bool addressChanged = previousIpItem &&
+        previousIpItem->text().trimmed().compare(device.ipAddress.trimmed(), Qt::CaseInsensitive) != 0;
+    const bool clearStaleAddressBoundState = addressChanged ||
+        (networkInterfacesUpdated && !device.ipv4ConfigurationKnown);
     const auto keepExistingWhenEmpty = [previousIpItem, ipItem](int role, const QString &incoming) {
         const QString value = incoming.isEmpty() && previousIpItem
             ? previousIpItem->data(role).toString() : incoming;
         ipItem->setData(role, value);
     };
-    keepExistingWhenEmpty(Qt::UserRole + 1, device.interfaceName);
+    const auto keepNetworkWhenEmpty = [previousIpItem, ipItem, clearStaleAddressBoundState](int role, const QString &incoming) {
+        const QString value = incoming.isEmpty() && previousIpItem && !clearStaleAddressBoundState
+            ? previousIpItem->data(role).toString() : incoming;
+        ipItem->setData(role, value);
+    };
+    keepNetworkWhenEmpty(Qt::UserRole + 1, device.interfaceName);
     keepExistingWhenEmpty(Qt::UserRole + 2, device.onvifEndpoint);
-    keepExistingWhenEmpty(Qt::UserRole + 3, device.deviceServiceUrl);
-    keepExistingWhenEmpty(Qt::UserRole + 4, device.networkSummary);
+    keepNetworkWhenEmpty(Qt::UserRole + 3, device.deviceServiceUrl);
+    keepNetworkWhenEmpty(Qt::UserRole + 4, device.networkSummary);
     keepExistingWhenEmpty(Qt::UserRole + 5, device.capabilities.join(QStringLiteral(", ")));
-    keepExistingWhenEmpty(Qt::UserRole + 6, device.openPorts.join(QStringLiteral(", ")));
-    const bool networkInterfacesUpdated =
-        device.discoverySources.contains(QStringLiteral("ONVIF GetNetworkInterfaces"));
+    keepNetworkWhenEmpty(Qt::UserRole + 6, device.openPorts.join(QStringLiteral(", ")));
     if (networkInterfacesUpdated && !device.ipv4ConfigurationKnown) {
         // An unmatched ONVIF interface response must revoke stale write data.
         ipItem->setData(Qt::UserRole + 7, QString());
@@ -2989,12 +3121,12 @@ void MainWindow::upsertDevice(DeviceRecord device)
         ipItem->setData(Qt::UserRole + 9, QString());
         ipItem->setData(Qt::UserRole + 10, QString());
     } else {
-        keepExistingWhenEmpty(Qt::UserRole + 7, device.networkInterfaceToken);
-        keepExistingWhenEmpty(Qt::UserRole + 8, device.ipv4Address);
-        keepExistingWhenEmpty(Qt::UserRole + 9, device.ipv4SubnetMask);
-        keepExistingWhenEmpty(Qt::UserRole + 10, device.ipv4Gateway);
+        keepNetworkWhenEmpty(Qt::UserRole + 7, device.networkInterfaceToken);
+        keepNetworkWhenEmpty(Qt::UserRole + 8, device.ipv4Address);
+        keepNetworkWhenEmpty(Qt::UserRole + 9, device.ipv4SubnetMask);
+        keepNetworkWhenEmpty(Qt::UserRole + 10, device.ipv4Gateway);
     }
-    keepExistingWhenEmpty(Qt::UserRole + 11, device.ipv4DnsServer);
+    keepNetworkWhenEmpty(Qt::UserRole + 11, device.ipv4DnsServer);
     keepExistingWhenEmpty(Qt::UserRole + 14, device.reachabilityCheckedAt);
     keepExistingWhenEmpty(Qt::UserRole + 15, device.lastSuccessfulResponseAt);
     ipItem->setData(Qt::UserRole + 19, device.lastSeenAt);
@@ -3002,6 +3134,8 @@ void MainWindow::upsertDevice(DeviceRecord device)
         ipItem->setData(Qt::UserRole + 12, device.ipv4ConfigurationKnown
             ? (device.ipv4DhcpEnabled ? QStringLiteral("true") : QStringLiteral("false"))
             : QString());
+    } else if (clearStaleAddressBoundState) {
+        ipItem->setData(Qt::UserRole + 12, QString());
     } else {
         ipItem->setData(Qt::UserRole + 12, device.ipv4ConfigurationKnown
             ? (device.ipv4DhcpEnabled ? QStringLiteral("true") : QStringLiteral("false"))
@@ -3010,8 +3144,10 @@ void MainWindow::upsertDevice(DeviceRecord device)
     ipItem->setData(Qt::UserRole + 13, device.isCandidate);
     ipItem->setData(Qt::UserRole + 16, networkInterfacesUpdated
         ? device.ipv4ConfigurationKnown
-        : (device.ipv4ConfigurationKnown ||
-           (previousIpItem && previousIpItem->data(Qt::UserRole + 16).toBool())));
+        : clearStaleAddressBoundState
+            ? false
+            : (device.ipv4ConfigurationKnown ||
+               (previousIpItem && previousIpItem->data(Qt::UserRole + 16).toBool())));
     const DeviceClassifier::Result classification = DeviceClassifier::classify(device);
     ipItem->setData(Qt::UserRole + 17, classification.key());
     ipItem->setData(Qt::UserRole + 18, classification.confidenceLabel());

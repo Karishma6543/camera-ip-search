@@ -7,11 +7,11 @@ This document is the cross-platform acceptance checklist for the desktop Qt appl
 | ONVIF WS-Discovery | Implemented | Implemented | Same discovery purpose; validate on real Wi-Fi, Ethernet and VLANs |
 | Oxita UDP discovery (9988) | Implemented | Implemented | Same protocol contract; multicast/broadcast permissions vary by OS |
 | SSDP / UPnP discovery | Implemented | Implemented | Same protocol; iOS multicast entitlement is a deployment prerequisite |
-| Interface selection | Implemented | Implemented | Must use the selected interface or fail explicitly |
-| TCP subnet scan | Implemented | Implemented | Common service-port set aligned; probes bind to selected local IPv4 source |
+| Interface selection | Implemented | Implemented | Primary Discover scans all eligible active interfaces; explicit subnet scans and interface-scoped network operations use the selected adapter. Weak IP-only identity matches are scoped to an interface. |
+| TCP subnet scan | Implemented | Implemented | Both run a fast-only automatic sweep (up to 512 hosts per active interface); explicit selected-subnet scans add deep ports. Desktop explicit scan is bounded to 1,024 hosts; mobile UI to 512. Probes bind to local IPv4 source. |
 | Reachability checks | Implemented | Implemented | Selected-interface source binding; cancellation is best-effort between bounded connect attempts |
 | Inventory, search and filters | Implemented | Implemented | Mobile keeps inventory-first model; current-run discovery count must not be confused with saved count |
-| Manual add / rename / remove | Implemented | Implemented | Local inventory operations |
+| Manual add / rename | Implemented | Implemented | Manual candidates are session-only; saved inventory deletion is not exposed in either UI. Credential deletion is a separate secure-vault action. |
 | Device details and capability evidence | Implemented | Implemented | Capability evidence is not vendor certification |
 | Batch refresh / device information | Implemented | Implemented | Sequential/bounded operations with history |
 | Static IPv4 | Implemented only where the OS probe can explicitly prove Clear; Windows/macOS may block | Implemented behind fail-closed preflight; current Android/iOS probes cannot prove Clear, so writes remain blocked | Fresh identity + interface profile read-back + conflict preflight; Unknown never becomes Clear |
@@ -21,12 +21,12 @@ This document is the cross-platform acceptance checklist for the desktop Qt appl
 | Reboot | Implemented | Implemented | Fresh identity check; accepted request is not proof reboot completed |
 | Factory reset | Disabled pending model validation | Disabled pending model validation | Intentionally unavailable until exact model/firmware acceptance tests |
 | Camera web interface / initialization | Embedded Qt browser; HTTP(S) endpoint probe across common and observed ports; post-setup identity rediscovery | Guided system-browser setup; HTTP(S) response probe across common and observed ports; post-setup strong-identity rediscovery | Endpoint probing must prove an HTTP response, not infer HTTP from an open TCP port; HTTPS is preferred, redirects are not followed during probing, and TLS validation is never bypassed. Browser launch is not proof of activation |
-| Device persistence | Removed | Removed | Live device observations and operation history are process-memory only; no inventory database or backup/restore workflow |
+| Device persistence | App-private JSON | App-private JSON | Confirmed saved inventory and bounded operation history persist locally; live observations remain session-only. No inventory backup/restore workflow is implemented.
 | Operation history | Implemented | Implemented | Local, bounded history |
 | Diagnostic export | Implemented | Implemented | Review/redaction before sharing; IP addresses may remain sensitive |
 | Firmware package candidate validation | Implemented | Implemented | Metadata + SHA-256 only; no signature verification, flashing or recovery |
 | Vendor-specific activation | Foundation only; no universal adapter | Not available | Requires authorized vendor SDK/protocol docs and exact-model testing |
-| Live video / VMS recording | Not implemented in this device manager | Not implemented in this device manager | Separate VMS project scope |
+| RTSP live preview / VMS recording | Implemented | Implemented | Desktop accepts a model-specific RTSP/RTSPS URL; mobile can request an ONVIF stream URI where supported. Physical playback/codec compatibility remains unvalidated. Recording/VMS is separate scope. |
 
 ## Conflict-detection platform policy
 
@@ -43,7 +43,7 @@ All Unknown results block static-IP writes. Do not weaken this policy merely to 
 ## Release acceptance gates
 
 1. Desktop Windows, Linux and macOS CI passes.
-2. Mobile Flutter analyze/tests and Android build pass; iOS simulator build passes where the runner is available.
+2. Mobile Flutter analyze/tests, Android debug build and macOS iOS no-code-sign build pass; physical iOS multicast entitlement and device validation remain separate gates.
 3. Physical camera tests cover CP PLUS, Prama and Hikvision models actually supported by the team; ONVIF conformance alone is not vendor certification.
 4. Network tests cover Wi-Fi, Ethernet, multiple NICs, VLANs, firewalls, DHCP/static changes, duplicate IPs and loss of connectivity.
 5. Any platform that cannot prove an address is clear continues to block the write.

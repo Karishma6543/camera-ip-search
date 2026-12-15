@@ -12,11 +12,21 @@ void setError(QString *error, const QString &message)
 bool parseIpv4(const QString &text, quint32 *value)
 {
     QHostAddress address;
-    if (!address.setAddress(text.trimmed()) ||
-        address.protocol() != QAbstractSocket::IPv4Protocol)
+    const QString normalized = text.trimmed();
+    if (!address.setAddress(normalized) ||
+        address.protocol() != QAbstractSocket::IPv4Protocol ||
+        address.toString() != normalized)
         return false;
     if (value) *value = address.toIPv4Address();
     return true;
+}
+
+bool usableUnicastHost(quint32 address)
+{
+    const quint32 first = (address >> 24U) & 0xffU;
+    const quint32 second = (address >> 16U) & 0xffU;
+    return first != 0U && first != 127U && first < 224U &&
+           !(first == 169U && second == 254U);
 }
 
 bool contiguousMask(quint32 mask)
@@ -66,6 +76,10 @@ bool IpAssignmentPlanner::buildRangePlan(const QString &startAddress,
         setError(error, QStringLiteral("Network and broadcast addresses cannot be assigned."));
         return false;
     }
+    if (!usableUnicastHost(start) || !usableUnicastHost(end)) {
+        setError(error, QStringLiteral("Assignment range endpoints must be ordinary unicast host addresses."));
+        return false;
+    }
 
     QSet<quint32> reserved;
     for (const QString &address : reservedAddresses) {
@@ -79,7 +93,7 @@ bool IpAssignmentPlanner::buildRangePlan(const QString &startAddress,
 
     QStringList plan;
     for (quint32 current = start; current <= end && plan.size() < deviceCount; ++current) {
-        if (!reserved.contains(current))
+        if (usableUnicastHost(current) && !reserved.contains(current))
             plan.append(QHostAddress(current).toString());
         if (current == 0xFFFFFFFFU) break;
     }
