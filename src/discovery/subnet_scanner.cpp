@@ -383,7 +383,7 @@ void SubnetScanner::completeProbe(QTcpSocket *socket, bool connected)
     const QString ip = it->ip;
     const quint16 port = it->port;
     const QString interfaceName = it->interfaceName;
-    const QString key = candidateIdentityKey(ip, interfaceName);
+    const QString key = hostIdentityKey(ip, interfaceName);
     if (it->timeout) {
         it->timeout->stop();
         it->timeout->deleteLater();
